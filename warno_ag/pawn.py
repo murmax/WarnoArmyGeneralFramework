@@ -250,7 +250,7 @@ def ghost_mimetic_contract(raw, compiled):
     return report
 
 
-def pawn_strategy_contract(raw, compiled):
+def pawn_strategy_contract(raw, compiled, debug_names=()):
     from .cndf import decode
     from .current_campaign import _property
 
@@ -276,6 +276,10 @@ def pawn_strategy_contract(raw, compiled):
             return matches[0]
 
         def value(module, name):
+            if name == '_ShortDatabaseName' and debug_names:
+                return debug_names[module['id']]
+            if name == '_ShortDatabaseName' and module['id'] in graph['exports']:
+                return graph['exports'][module['id']].rsplit('/', 1)[-1]
             return _property(module, name)['value']
 
         ground = strategy['type'] == 'mechanized'

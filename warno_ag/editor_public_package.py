@@ -22,6 +22,8 @@ def _progress(percent, message):
 
 
 def _observed_phase(workspace, output, name, command):
+    if shutil.disk_usage(workspace).free < 20 * 1024**3:
+        raise RuntimeError('Insufficient free space for ModGen and reserve')
     runner = Path(__file__).resolve().parents[1] / 'scripts/run_observed_build.py'
     phase = output / name
     result = subprocess.run([sys.executable, '-B', str(runner), '--cwd', str(workspace),
@@ -62,6 +64,9 @@ def package_public_editor_campaign(source, profile, game_root, destination, *,
     """Compile, generate, cook and verify a new bundle; never installs or activates it."""
     game = Path(game_root).resolve()
     destination = Path(destination).resolve()
+    if sys.platform == 'win32':
+        from .deployment import ensure_game_stopped
+        ensure_game_stopped()
     if destination.exists():
         raise FileExistsError(destination)
     for relative in ('Mods/ModData/base.zip', 'WARNO.exe', 'Tools/AssetCooker.exe'):
@@ -85,6 +90,9 @@ def package_public_editor_campaign(source, profile, game_root, destination, *,
                 world_source, compiled, game, destination / 'world-bake', progress=_progress)
             map_runtime = report['steps']['world_bake']['payload']
         with compiler_workspace_lock(game, destination):
+            if map_runtime and (game / 'Data/PC/212400/217301').is_dir():
+                from .scenario_generation import generate
+                report['steps']['scenario'] = generate(game, compiled, destination, _observed_phase)
             _progress(23 if map_runtime else 2, 'Creating isolated official compiler workspace')
             report['steps']['workspace'] = prepare_native_compiler_workspace(
                 game, name, workspace_parent=compiler_parent)
@@ -95,7 +103,7 @@ def package_public_editor_campaign(source, profile, game_root, destination, *,
                 _stage_event_images(workspace, event_images)
             _progress(35 if map_runtime else 24, 'Running official ModGen generation')
             report['steps']['generation'] = _observed_phase(workspace, destination, 'generation',
-                [game / 'WARNO.exe', '-headless', '-c', '-', '-generatemod', name,
+                [game / 'WARNO.exe', '-headless', '-generatemod', name,
                  '-rootdata', '.', 'CommonData:Clusters/Bootstrap/ClusterBootstrapGeneration.ndf'])
             _progress(60 if map_runtime else 55, 'Cooking official game assets')
             report['steps']['cooking'] = _observed_phase(workspace, destination, 'cooking',

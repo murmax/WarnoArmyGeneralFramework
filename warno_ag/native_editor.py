@@ -1120,7 +1120,7 @@ def compile_native_source(source, profile_path=None, destination=None):
     height = _confined(source, terrain['heightmapPath'])
     surface = _confined(source, terrain['surfacePath'])
     height_changed = not _image_equal(resource('map_details', 'HeightMap.png'), height, 'I')
-    surface_changed = not _image_equal(resource('map_details', 'Div_map.webp'), surface, 'RGB')
+    surface_changed = not _image_equal(resource('map_details', 'Div_map.png'), surface, 'RGB')
     world_changes = [change for change in changes if change['path'][0] in {'world', 'map_name', 'grid', 'playable_polygons'}
                      and change['path'][:2] != ['world', 'mapFeatures']]
     result = {'format': 'agf-native-editor-compiled/v1', 'source_root': str(source), 'identity': identity,

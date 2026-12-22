@@ -1000,24 +1000,38 @@ def _generated_dictionary(source, language):
     return f'ZZ:/Localisation/{source[len(prefix):-4]}-{language}.dic'
 
 
-@functools.lru_cache(maxsize=len(VANILLA_MAPS))
+@functools.lru_cache(maxsize=2)
+def _maps_index(data_root):
+    from .game_resources import ResourceSet
+    from .archives import revision_key
+    sources = {}
+    packs = sorted(data_root.rglob('ZZ*.dat'),
+                   key=lambda p: (revision_key(p, data_root)[-1:], str(p)))
+    for pack in packs:
+        if not (pack.stem == 'ZZ' or (pack.stem.startswith('ZZ_') and pack.stem[3:].isdigit())):
+            continue
+        resources = ResourceSet.archive(pack)
+        names = {e.path.casefold(): e for e in resources.entries}
+        for language in VANILLA_MAPS:
+            for path in (f'Localisation/Localisation/Core/MAPS-{language}.dic',
+                         f'AllPlatforms/Localisation/Localisation/Core/MAPS-{language}.dic',
+                         f'AllPlatforms/Localisation/{language}/Localisation/Core/MAPS.dic'):
+                if path.casefold() in names:
+                    sources[language] = names[path.casefold()]
+                    break
+    return sources
+
+
 def _vanilla_maps(language):
-    """Extract the last game-provided MAPS dictionary for one language."""
     if language not in VANILLA_MAPS:
         raise ValueError(f'Unsupported MAPS language: {language}')
-    relative, digest = VANILLA_MAPS[language]
-    pack = GAME_DATA/relative
-    raw = pack.read_bytes()
-    header, entries, _ = read_directory(raw)
-    resource = f'AllPlatforms/Localisation/{language}/Localisation/Core/MAPS.dic'
-    found = [entry for entry in entries if entry.path == resource]
-    if len(found) != 1:
-        raise ValueError(f'Missing or ambiguous vanilla MAPS resource: {resource}')
-    entry = found[0]
-    result = raw[header.file_offset+entry.offset:header.file_offset+entry.offset+entry.size]
-    if sha256(result) != digest:
+    entry = _maps_index(GAME_DATA).get(language)
+    if entry is None:
+        raise ValueError(f'Missing vanilla MAPS resource: {language}')
+    result = entry.read()  # Verify the per-resource EDAT checksum before merging.
+    legacy, digest = VANILLA_MAPS[language]
+    if entry.archive == GAME_DATA / legacy and sha256(result) != digest:
         raise ValueError(f'Vanilla MAPS fingerprint mismatch: {language}')
-    # Parse it as part of the source contract, not only as an opaque blob.
     if not _trad_data(result):
         raise ValueError(f'Vanilla MAPS dictionary is empty: {language}')
     return result
@@ -1244,13 +1258,10 @@ def build_current_definition(source, config_path, dictionary_keys):
     return output, contract
 
 
-def build_current_details(source, config_path):
-    source, config_path = Path(source).resolve(), Path(config_path).resolve()
-    raw = source.read_bytes()
-    if sha256(raw) != DETAILS_SHA:
-        raise ValueError('Current Details source fingerprint mismatch')
-    config = json.loads(config_path.read_text(encoding='utf-8'))['campaign']
-    data_root=source.parents[3]
+def load_details_layers(data_root):
+    # Clean Steam installs fold the first delta into a complete v2 base.
+    # Only import the resources in the old delta. The camera and spawn
+    # graphs are replaced by later layers, AIZones.sav is editor-only.
     payloads={}
     expected_layers={
         DETAILS_LAYERS[0][0]:{
@@ -1260,15 +1271,32 @@ def build_current_details(source, config_path):
         DETAILS_LAYERS[1][0]:{'CamPaths_LevelDesign.ndfbin'},
         DETAILS_LAYERS[2][0]:{'Items.sav','out/LevelDesign.ndfbin'}}
     for relative,digest in DETAILS_LAYERS:
-        layer=data_root/relative; layer_raw=layer.read_bytes()
+        layer = data_root / relative
+        if relative == DETAILS_LAYERS[0][0] and not layer.exists():
+            layer = data_root / relative.split('/', 1)[1]
+            digest = '90fde3497387987389145b2959793ed169613799d6572c23d6535bfc7d47aedf'
+        layer_raw = layer.read_bytes()
         if sha256(layer_raw)!=digest:
             raise ValueError(f'Current Details layer fingerprint mismatch: {relative}')
         _,entries,current=_payloads(layer_raw)
-        if {entry.path for entry in entries}!=expected_layers[relative]:
+        expected = expected_layers[relative]
+        extra = {'AIZones.sav', 'Items.sav', 'CamPaths_LevelDesign.ndfbin'} if layer != data_root / relative else set()
+        if {entry.path for entry in entries} != expected | extra:
             raise ValueError(f'Unexpected current Details layer resources: {relative}')
-        payloads.update(current)
+        payloads.update({name: current[name] for name in expected})
     if set(payloads)!=DETAILS_RESOURCES:
         raise ValueError('Incomplete current Details overlay composition')
+    return payloads
+
+
+def build_current_details(source, config_path):
+    source, config_path = Path(source).resolve(), Path(config_path).resolve()
+    raw = source.read_bytes()
+    if sha256(raw) != DETAILS_SHA:
+        raise ValueError('Current Details source fingerprint mismatch')
+    config = json.loads(config_path.read_text(encoding='utf-8'))['campaign']
+    data_root=source.parents[3]
+    payloads = load_details_layers(data_root)
     def patch_spawn_graph(name):
         raw=payloads[name]
         spec={'source_sha256':sha256(raw),'keep':config['spawn_keep'],
@@ -1330,6 +1358,14 @@ def assemble_current_candidate(modgen_output, localisation_source, destination, 
     (scenarios/f'{SCENARIO}_Definition.dat').write_bytes(definition)
     (scenarios/f'{SCENARIO}_Details.dat').write_bytes(details)
     runtime=destination/'Gen/Localisation/Localisation'
+    # ModGen knows the final name. The intermediate authoring stage still
+    # works under SCENARIO and replaces the bootstrap translations below.
+    if (destination/'Gen/NDF/GFX/Pawn.txn').is_file():
+        placeholders = list(runtime.glob('CampagneStrat_AGF????????'))
+        if placeholders:
+            if len(placeholders) != 1 or (runtime / SCENARIO).exists():
+                raise ValueError('Ambiguous campaign bootstrap dictionaries')
+            placeholders[0].rename(runtime / SCENARIO)
     for language in ('DEV','FR','GER','POL','RU','SC','SPA','US'):
         for name in ('TROPHIES','Scripting/Dialog','Scripting/Localization'):
             source=generated/f'{SCENARIO}/{name}-{language}.dic'

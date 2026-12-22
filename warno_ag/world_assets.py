@@ -28,7 +28,7 @@ def validate_world_recipe(record, contract):
             or any(not isinstance(value, str) or re.fullmatch(r'[0-9a-f]{64}', value) is None
                    for value in inventory.values())
             or not isinstance(world.get('generated_images'), dict)
-            or set(world['generated_images']) != {'HeightMap.png', 'Div_map.webp'}
+            or set(world['generated_images']) != {'HeightMap.png', 'Div_map.png'}
             or world.get('raster_axes') != 'columns_x_rows_y'):
         raise ValueError('World source inventory or raster contract mismatch')
     cases = contract['render_cases']

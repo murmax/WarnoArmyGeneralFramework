@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .archives import clone_v3, read_directory
 from .cndf import decode, encode_objects, encode_strings, rebuild_sections
-from .modgen_registry import authored_build_name
+from .modgen_registry import authored_registry_path
 
 
 LEGACY_SCENARIO = 'CampagneStrat_RedLine1989'
@@ -153,8 +153,8 @@ def isolate_candidate_identity(root, compiled):
     if identity['scenario'] == LEGACY_SCENARIO:
         return
     registry_folder = root / 'Gen/NDF/Localisation'
-    registry_relative = ('Gen/NDF/Localisation/' + authored_build_name(root) + '.ndfbin'
-                         if any(registry_folder.glob('*.ndfbin')) else None)
+    registry_relative = (authored_registry_path(root).relative_to(root).as_posix()
+                         if registry_folder.is_dir() else None)
     files = sorted(path for path in root.rglob('*') if path.is_file())
     outputs = {}
     for path in files:
@@ -177,9 +177,19 @@ def isolate_candidate_identity(root, compiled):
             document, graph = decode(raw)
             strings = [value.replace(LEGACY_SCENARIO, identity['scenario'])
                        for value in graph['strings']]
-            if strings == graph['strings']:
+            if path.suffix == '.txn':
+                if strings != graph['strings'] or not any(identity['scenario'] in s for s in strings):
+                    raise ValueError('Recompile ModGen with the final scenario name before packaging')
+            elif strings == graph['strings']:
                 raise ValueError('Authored localisation registry lacks legacy scenario sources')
-            raw = rebuild_sections(document, {'STRG': encode_strings(strings)})
+            else:
+                raw = rebuild_sections(document, {'STRG': encode_strings(strings)})
+        elif relative.endswith('.ndf') and relative.startswith(('GameData/', 'CommonData/')):
+            if registry_relative and registry_relative.endswith('.txn'):
+                if LEGACY_SCENARIO.encode() in raw:
+                    raise ValueError('Legacy scenario path in compiled ModGen source')
+            else:
+                raw = raw.replace(LEGACY_SCENARIO.encode(), identity['scenario'].encode())
         elif relative == 'Config.ini':
             raw = scenario_config(raw, identity['display_name'], local_mod_id=identity['local_mod_id'])
         outputs[target] = (path, raw)

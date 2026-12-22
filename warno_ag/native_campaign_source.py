@@ -66,9 +66,9 @@ class NativeCampaignReader:
         result = []
         for scenario in self.game.campaigns():
             definition = self.game.scenario(scenario, 'Definition')
-            _, info = decode(definition.read(f'NDF/Scenarios/ScenarioInfo/{scenario}.ndfbin'))
-            _, config = decode(definition.read(f'NDF/Scenarios/MapConfiguration/{scenario}.ndfbin'))
-            source_info = next(obj for obj in info['objects'] if obj['class'] == 'TScenarioLoadInfo')
+            _, info = decode(definition.read(definition.scenario_path(scenario, 'ScenarioInfo')))
+            _, config = decode(definition.read(definition.scenario_path(scenario, 'MapConfiguration')))
+            source_info = next(obj for obj in info['objects'] if obj['class'] in ('TScenarioLoadInfo', 'TScenarioDefinition'))
             map_info = next(obj for obj in config['objects'] if obj['class'] == 'TStrategicMapInfo')
             result.append({'scenario': scenario, 'title': self.text(scenario, scalar(map_info, 'Name'), scenario, domain='/Core/MAPS-'),
                            'map_name': scalar(source_info, 'RootDatapackName'), 'guid': scalar(source_info, 'GUID')})
@@ -114,17 +114,17 @@ class NativeCampaignReader:
 
     def read(self, scenario):
         definition = self.game.scenario(scenario, 'Definition')
-        _, info_graph = decode(definition.read(f'NDF/Scenarios/ScenarioInfo/{scenario}.ndfbin'))
-        info = [obj for obj in info_graph['objects'] if obj['class'] == 'TScenarioLoadInfo']
+        _, info_graph = decode(definition.read(definition.scenario_path(scenario, 'ScenarioInfo')))
+        info = [obj for obj in info_graph['objects'] if obj['class'] in ('TScenarioLoadInfo', 'TScenarioDefinition')]
         if len(info) != 1 or scalar(info[0], 'Name') != scenario or scalar(info[0], 'Path') != scenario:
             raise ValueError('Source scenario identity is inconsistent')
-        _, config_graph = decode(definition.read(f'NDF/Scenarios/MapConfiguration/{scenario}.ndfbin'))
+        _, config_graph = decode(definition.read(definition.scenario_path(scenario, 'MapConfiguration')))
         configs = [obj for obj in config_graph['objects'] if obj['class'] == 'TStrategicMapInfo']
         if len(configs) != 1 or scalar(configs[0], 'GUID') != scalar(info[0], 'GUID'):
             raise ValueError('Source strategic map and scenario GUIDs differ')
         config = configs[0]
         map_name = scalar(info[0], 'RootDatapackName')
-        script_path = f'NDF/Scenarios/GDScript/{scenario}.ndfbin'
+        script_path = definition.scenario_path(scenario, 'GDScript')
         script_raw = definition.read(script_path)
         _, script = decode(script_raw)
         detail_set = self.game.scenario(scenario, 'Details')
@@ -199,7 +199,7 @@ class NativeCampaignReader:
             height_size, height_mode = list(image.size), image.mode
             if image.format != 'PNG' or height_mode not in ('I;16', 'I;16L', 'I;16B'):
                 raise ValueError('Stock source heightmap is not a 16-bit PNG')
-        surface = details.read('Div_map.webp')
+        surface = details.read('Div_map.png')
         with Image.open(io.BytesIO(surface)) as image:
             surface_size = list(image.size)
         _, scene = decode(details.read('Items.sav'))
@@ -222,7 +222,7 @@ class NativeCampaignReader:
                   'render_cases': {'width': int(width), 'height': int(height)},
                   'max_altitude_lbu': number('MaxAltitudeInLBU'), 'water_height_lbu': number('WaterHeightInLBU'),
                   'heightmap_source': 'HeightMap.png', 'heightmap_size': height_size, 'heightmap_sha256': sha256(raw_height),
-                  'surface_source': 'Div_map.webp', 'surface_size': surface_size, 'surface_sha256': sha256(surface),
+                  'surface_source': 'Div_map.png', 'surface_size': surface_size, 'surface_sha256': sha256(surface),
                   'grid': grid, 'scene_items': scene_items, 'scene_class_counts': dict(Counter(obj['class'] for obj in scene['objects']))}
         self._worlds[name] = result
         return result
@@ -326,10 +326,10 @@ def capture_native_campaign(reader, scenario, destination):
         projection_raw = json.dumps(projection, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode('utf-8')
         (staged / 'campaign.json').write_bytes(projection_raw)
         (staged / 'preview').mkdir()
-        with Image.open(io.BytesIO(reader.game.map(projection['map']['name'], 'Details').read('Div_map.webp'))) as surface:
+        with Image.open(io.BytesIO(reader.game.map(projection['map']['name'], 'Details').read('Div_map.png'))) as surface:
             surface.convert('RGB').save(staged / 'preview/surface.png')
         preview = {'file': 'preview/surface.png', 'sha256': sha256((staged / 'preview/surface.png').read_bytes()),
-                   'source_scope': 'map_details', 'source_path': 'Div_map.webp', 'role': 'surface-preview'}
+                   'source_scope': 'map_details', 'source_path': 'Div_map.png', 'role': 'surface-preview'}
         manifest = {'format': 'agf-native-campaign-source/v1', 'scenario': scenario,
                     'projection_file': 'campaign.json', 'projection_sha256': sha256(projection_raw),
                     'game_root': str(reader.game.root), 'resources': resources, 'previews': [preview], 'runtime_verified': False}

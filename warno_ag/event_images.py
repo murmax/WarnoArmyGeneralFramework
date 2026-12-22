@@ -2,6 +2,7 @@
 import io
 import json
 from pathlib import Path
+from .modgen_registry import cluster
 import re
 import struct
 
@@ -62,6 +63,9 @@ def compile_event_images(source, destination):
                 image.load()
                 image = image.convert('RGBA')
                 decoded[identifier] = image.copy()
+                # 217301 limits a single uncompressed UI texture to 64 MiB.
+                if image.width * image.height * 4 > 64 * 1024**2:
+                    image.thumbnail((4096, 4096), Image.Resampling.LANCZOS)
                 buffer = io.BytesIO()
                 image.save(buffer, format='PNG')
                 data = buffer.getvalue()
@@ -111,7 +115,7 @@ def compile_event_images(source, destination):
     for record in records:
         virtual = record['asset'].replace('GameData/', 'GameData:/', 1)
         lines.append('        ("' + record['token'] + '", MAP [(~/ComponentState/Normal, '
-                     + "TUIResourceTexture_Common(FileName='" + virtual + "'))]),")
+                     + "TUIResourceTexture(FileName='" + virtual + "'))]),")
     lines += ['    ]', ')', '']
     fragment = '\n'.join(lines)
     report = {'format': 'agf-event-images-compiled-v1', 'namespace': namespace,
@@ -218,7 +222,7 @@ def verify_cooked_event_images(staged, gen):
     manifest = json.loads((staged / 'event-images.compiled.json').read_text(encoding='utf-8'))
     if manifest.get('format') != 'agf-event-images-compiled-v1' or not manifest.get('images'):
         raise ValueError('Invalid compiled event-image manifest')
-    components_raw = (gen / 'NDF/UI/Components.ndfbin').read_bytes()
+    components_raw = (cluster(gen, 'UI/Components')).read_bytes()
     _, graph = decode(components_raw)
     requested = {record['token'] for record in manifest['images']}
     if len(requested) != len(manifest['images']):
@@ -278,17 +282,20 @@ def compare_event_pixels(source, cooked):
         raise ValueError('Cooked event pixels differ in format or size')
     maximum_error = 0
     exact = True
-    for original, actual in zip(source.getdata(), cooked.getdata()):
-        alpha = original[3]
-        if actual[3] != alpha:
+    import numpy as np
+    # Compare in strips to bound memory even at the cooker texture limit.
+    for y in range(0, source.height, 128):
+        box = (0, y, source.width, min(y + 128, source.height))
+        original = np.asarray(source.crop(box), dtype=np.int32)
+        actual = np.asarray(cooked.crop(box), dtype=np.int32)
+        alpha = original[:, :, 3:]
+        if not np.array_equal(actual[:, :, 3:], alpha):
             raise ValueError('Cooked event pixels differ in alpha')
-        exact = exact and original == actual
-        for channel in range(3):
-            expected = round(original[channel] * alpha / 255)
-            error = abs(actual[channel] - expected)
-            tolerance = 0 if alpha in (0, 255) else 1
-            if error > tolerance or actual[channel] > alpha:
-                raise ValueError('Cooked event pixels differ from expected alpha-premultiplied color')
-            maximum_error = max(maximum_error, error)
+        exact = exact and np.array_equal(original, actual)
+        expected = (original[:, :, :3] * alpha + 127) // 255
+        error = np.abs(actual[:, :, :3] - expected)
+        if np.any(error > ((alpha > 0) & (alpha < 255))) or np.any(actual[:, :, :3] > alpha):
+            raise ValueError('Cooked event pixels differ from expected alpha-premultiplied color')
+        maximum_error = max(maximum_error, int(error.max()))
     return {'pixel_exact': exact, 'alpha_exact': True,
             'color_encoding': 'premultiplied_rgba8', 'max_rgb_quantization_error': maximum_error}

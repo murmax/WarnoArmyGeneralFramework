@@ -2,7 +2,7 @@
 
 Create and modify native **Army General campaigns for WARNO** using readable YAML. The framework builds a complete, standalone campaign mod; Workshop players do not need Python or a separate framework installation.
 
-**1.1.1 · Windows · Python 3.11+ · MIT code license**
+**1.1.2 · WARNO 217301 · Windows · Python 3.11+ · MIT code license**
 
 ## Start here
 

@@ -19,8 +19,8 @@ def prepare(game):
         if not (game / name).is_file():
             raise FileNotFoundError('Choose the WARNO folder containing ' + name)
     os.environ['WARNO_GAME_ROOT'] = str(game)
-    from prepare_game_template import prepare as extract
-    template = ROOT / 'artifacts/modgen-201602-template'
+    from prepare_game_template import DESTINATION, prepare as extract
+    template = DESTINATION
     if not template.exists():
         print('Preparing the installed game catalog...', flush=True)
         extract(game)
@@ -28,7 +28,7 @@ def prepare(game):
         receipt = json.loads((template / 'agf-template-receipt.json').read_text(encoding='utf8'))
         checksum = hashlib.sha256((game / 'Mods/ModData/base.zip').read_bytes()).hexdigest()
         if receipt['source_sha256'] != checksum:
-            raise ValueError('Prepared catalog is from another game build. Rename artifacts/modgen-201602-template, then prepare again.')
+            raise ValueError('Prepared catalog is from another game build. Rename artifacts/modgen-template, then prepare again.')
         # A copied installation can use the same verified catalog at a new path.
         receipt['source'] = str(game / 'Mods/ModData/base.zip')
         (template / 'agf-template-receipt.json').write_text(json.dumps(receipt, indent=2)+'\n', encoding='utf8')
@@ -97,12 +97,12 @@ def inputs(source, game, output):
     if (source / 'world.yaml').is_file():
         resources = GameResources(game)
         scenario = 'CampagneStrat_Bruderkrieg'
-        _, info = decode(resources.scenario(scenario, 'Definition').read(
-            f'NDF/Scenarios/ScenarioInfo/{scenario}.ndfbin'))
-        load = next(o for o in info['objects'] if o['class'] == 'TScenarioLoadInfo')
+        definition = resources.scenario(scenario, 'Definition')
+        _, info = decode(definition.read(definition.scenario_path(scenario, 'ScenarioInfo')))
+        load, = (o for o in info['objects'] if o['class'] in ('TScenarioLoadInfo', 'TScenarioDefinition'))
         stock_map = scalar(load, 'RootDatapackName')
         scene_archive = resources.map(stock_map, 'Details').require('Items.sav').archive
-        scenery_archive = game / 'Data/PC/201602/DecorsSets/Steelman_Definition.dat'
+        scenery_archive = resources.decor('Steelman', 'Definition').entries[0].archive
         from warno_ag.world_source import load_scene_template
         prepare_world_source(source / 'world.yaml', output / 'world-source',
                              scene_template=load_scene_template(scene_archive),
@@ -113,6 +113,7 @@ def inputs(source, game, output):
 
 
 def catalog(game, template, output):
+    from warno_ag.game_paths import tactical_units
     from warno_ag.editor_catalog import discover_editor_catalog
     from warno_ag.game_resources import GameResources
     from warno_ag.native_campaign_source import NativeCampaignReader
@@ -128,7 +129,7 @@ def catalog(game, template, output):
         raise ValueError(units.get('error', 'Unit catalog unavailable'))
     reader = NativeCampaignReader(GameResources(game))
     scenario = 'CampagneStrat_Bruderkrieg'
-    raw = (template / 'GameData/Generated/Gameplay/Gfx/UniteDescriptor.ndf').read_text(encoding='utf-8-sig')
+    raw = tactical_units(template).read_text(encoding='utf-8-sig')
     blocks = re.split(r'\bexport\s+Descriptor_Unit_(\w+)\s+is\s+TEntityDescriptor\b', raw)
     tokens = {identifier: re.findall(r'\bNameToken\s*=\s*[\'\"](\w+)', block)
               for identifier, block in zip(blocks[1::2], blocks[2::2])}
@@ -148,7 +149,7 @@ def catalog(game, template, output):
                 'unit': pack['unit'].rsplit('Descriptor_Unit_',1)[-1],
                 'transport': pack['transport'].rsplit('Descriptor_Unit_',1)[-1] or '',
                 'experience': pack['experience'], 'number': pack['number']})
-    scenery = load_stock_scenery(game / 'Data/PC/201602/DecorsSets/Steelman_Definition.dat')
+    scenery = load_stock_scenery(reader.game.decor('Steelman', 'Definition').entries[0].archive)
     with (output / 'scenery.csv').open('w', encoding='utf-8-sig', newline='') as stream:
         writer = csv.writer(stream)
         writer.writerow(['asset', 'descriptor_class'])

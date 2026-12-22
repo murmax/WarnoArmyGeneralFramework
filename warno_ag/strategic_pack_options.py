@@ -1,13 +1,12 @@
 """Verified tactical transports for a public Army General unit pack."""
-from pathlib import Path
+from .game_paths import template_root
 import re
 
 from .modgen import is_tactical_transport
 from .visual_catalog import current_visual_catalog
 
 
-RULES = (Path(__file__).resolve().parents[1] /
-         'artifacts/modgen-201602-template/GameData/Generated/Gameplay/Decks/DivisionRules.ndf')
+RULES = template_root() / 'GameData/Generated/Gameplay/Decks/DivisionRules.ndf'
 
 
 def strategic_pack_options(unit_id, transport=None):

@@ -19,7 +19,7 @@ def _inventory(root):
 
 def _payload(local, game, name, destination):
     payload = destination / 'payload'
-    for suffix in ('Definition', 'Details', 'Assets'):
+    for suffix in ('Details', 'Assets'):
         filename = name + '_' + suffix + '.dat'
         target = payload / 'Maps' / filename
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -28,7 +28,7 @@ def _payload(local, game, name, destination):
         filename = name + suffix + '.dat'
         target = payload / 'DatasMap' / filename
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(local / 'DatasMap' / filename, target)
+        shutil.copyfile(local / 'Datapacks/Maps' / filename, target)
     textures = game / 'Gen/PC/Texture' / name
     if not textures.is_dir() or {path.name for path in textures.iterdir()
                                  if path.is_file() and path.suffix == '.tgv'} != RUNTIME_TEXTURES:
@@ -77,8 +77,8 @@ def bake_public_world(prepared, compiled, game_root, destination, *, progress=No
                 local_source.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copytree(safe_child(prepared, source['levelbuild']), local_source)
             registration = [local / 'Datapacks/Maps' / (name + '_' + suffix + '.dat')
-                            for suffix in ('Definition', 'Details', 'Assets')]
-            strategic = [local / 'DatasMap' / (name + suffix + '.dat')
+                            for suffix in ('Details', 'Assets')]
+            strategic = [local / 'Datapacks/Maps' / (name + suffix + '.dat')
                          for suffix in ('', '_Shooting', '_Stickers')]
             packed = registration + strategic
             if any(path.exists() for path in packed) and not all(path.is_file() for path in packed):
@@ -104,12 +104,12 @@ def bake_public_world(prepared, compiled, game_root, destination, *, progress=No
                 if progress: progress(17, 'Packing new map archives')
                 report['phases']['map_packing'] = _run_phase(game, destination, 'world-map-packing',
                     [game / 'Tools/DataPacker.exe', 'pack',
-                     'ProgDir:/DataPacking/datapack_baked_map.ndf', 'ZZ:/DatasMap/MapName.ndf',
+                     'DataPacking/datapack_baked_map.ndf', '../Gen/DatasMap/MapName.ndf',
                      '-gendir', '../Gen', '-local-data', 'EugenSystems/WARNO',
-                     '-outputdir', 'LocalSaveDir:/DatasMap'])
+                     '-outputdir', str(local / 'Datapacks/Maps')])
                 report['phases']['registration'] = _run_phase(game, destination, 'world-registration',
                     [game / 'Tools/DataPacker.exe', 'pack',
-                     'ProgDir:/DataPacking/datapack_local_maps.ndf',
+                     'DataPacking/datapack_local_maps.ndf',
                      '-gendir', '../Gen', '-local-data', 'EugenSystems/WARNO'])
             report['reused_verified_local_bake'] = reused
             payload = _payload(local, game, name, destination)

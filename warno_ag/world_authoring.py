@@ -208,14 +208,14 @@ def compile_world(source, destination=None, *, scenery_catalog=None):
     height_bytes = io.BytesIO()
     height_image.save(height_bytes, format='PNG')
     surface_bytes = io.BytesIO()
-    surface.save(surface_bytes, format='WEBP', lossless=True)
+    surface.save(surface_bytes, format='PNG')
     compiled['generated_images'] = {'HeightMap.png': sha256(height_bytes.getvalue()),
-                                    'Div_map.webp': sha256(surface_bytes.getvalue())}
+                                    'Div_map.png': sha256(surface_bytes.getvalue())}
     if destination is not None:
         destination = Path(destination).resolve()
         destination.mkdir(parents=True, exist_ok=False)
         (destination / 'HeightMap.png').write_bytes(height_bytes.getvalue())
-        (destination / 'Div_map.webp').write_bytes(surface_bytes.getvalue())
+        (destination / 'Div_map.png').write_bytes(surface_bytes.getvalue())
         (destination / 'world.compiled.json').write_text(
             json.dumps(compiled, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     return compiled, {'objects': len(objects), 'heightmap_size': list(height_image.size),

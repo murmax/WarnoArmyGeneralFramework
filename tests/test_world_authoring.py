@@ -95,7 +95,7 @@ class WorldAuthoringTests(unittest.TestCase):
             self.assertEqual(image.getpixel((2, 2)), 65535)
             self.assertEqual(image.getpixel((0, 0)), 0)
             self.assertEqual(image.getpixel((1, 2)), 32768)
-        with Image.open(destination / 'Div_map.webp') as image, Image.open(self.root / 'manual.png') as original:
+        with Image.open(destination / 'Div_map.png') as image, Image.open(self.root / 'manual.png') as original:
             self.assertEqual(image.tobytes(), original.tobytes())
         self.assertEqual(report['heightmap_size'], [5, 5])
         self.assertEqual(report['surface_size'], [9, 7])
@@ -110,7 +110,7 @@ class WorldAuthoringTests(unittest.TestCase):
         Image.new('RGB', (9, 7), (10, 20, 30)).save(self.root / 'manual.png')
         second, _ = self.compile()
         self.assertNotEqual(first['surface']['sha256'], second['surface']['sha256'])
-        self.assertNotEqual(first['generated_images']['Div_map.webp'], second['generated_images']['Div_map.webp'])
+        self.assertNotEqual(first['generated_images']['Div_map.png'], second['generated_images']['Div_map.png'])
         self.assertEqual(first['generated_images']['HeightMap.png'], second['generated_images']['HeightMap.png'])
 
     def test_external_heightmap_is_not_downgraded_to_eight_bits(self):

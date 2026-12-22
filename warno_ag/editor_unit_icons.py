@@ -35,7 +35,8 @@ def capture_unit_catalog(game_root, template_root, destination, *, progress=None
     registrations = dict(re.findall(
         r'\(\s*"(Texture_Button_Unit_\w+)"\s*,\s*MAP\s*\[\s*\(\s*~/ComponentState/Normal\s*,\s*TUIResourceTexture\s*\(\s*FileName\s*=\s*"([^"]+)"',
         source))
-    units = (template / 'GameData/Generated/Gameplay/Gfx/UniteDescriptor.ndf').read_text(encoding='utf-8-sig')
+    from .game_paths import tactical_units
+    units = tactical_units(template).read_text(encoding='utf-8-sig')
     blocks = re.split(r'\bexport\s+Descriptor_Unit_(\w+)\s+is\s+TEntityDescriptor\b', units)
     name_tokens = {}
     for identifier, block in zip(blocks[1::2], blocks[2::2]):

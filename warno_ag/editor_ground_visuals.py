@@ -42,7 +42,7 @@ def capture_ground_preview(reader, root):
     if graph is None:
         raise ValueError('Native splatting descriptor is unavailable')
     config = next(properties(obj) for obj in graph['objects'] if obj['class'] == 'TSplattingConfig')
-    with Image.open(io.BytesIO(source('Div_map.webp'))) as shade:
+    with Image.open(io.BytesIO(source('Div_map.png'))) as shade:
         size = shade.size
     with Image.open(io.BytesIO(source('Splat_map.png'))) as image:
         mask = image.convert('RGB').resize(size, Image.Resampling.BILINEAR)

@@ -41,7 +41,9 @@ def scenery_catalog_from_graph(graph, decor_set, archive_sha256):
 def load_stock_scenery(archive, decor_set='Steelman'):
     raw = Path(archive).read_bytes()
     header, entries, _ = read_directory(raw)
-    name = f'NDF/DecorsSets/Scenery/{decor_set}.ndfbin'
+    name = f'NDF/DecorSets/{decor_set}/Scenery.txn'
+    if not any(entry.path == name for entry in entries):
+        name = f'NDF/DecorsSets/Scenery/{decor_set}.ndfbin'
     matches = [entry for entry in entries if entry.path == name]
     if len(matches) != 1:
         raise ValueError('Stock scenery archive must contain exactly one ' + name)

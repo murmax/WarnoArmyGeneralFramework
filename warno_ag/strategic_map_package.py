@@ -13,6 +13,7 @@ STICKERS_PATH = 'Output\\StaticStickersFxs.ndfbin'
 BUILDINGS_PATH = 'Output\\BuildingsBoxList.ndfbin'
 BAKED_CANVAS_RESOURCES = frozenset({
     'BuildingsBoxList.ndfbin', 'HeightFieldWithDisplacement.tgv',
+    'HighBuildingObjects.Kdt', 'OcclusionInfo_ObjectsOnly.Kdt',
     'mapbuildings.ndfbin', 'Output.sdb', 'save.lbh',
     'StaticStickersFxs.ndfbin', 'StrategicGridData.ndfbin',
     'WaterMeshes_v2.ndfbin',
@@ -74,34 +75,35 @@ def authored_native_tiles(contract, strategic_grid=None):
 
 def strategic_map_registration_names(contract):
     return tuple(contract['map_name'] + '_' + suffix + '.dat'
-                 for suffix in ('Definition', 'Details', 'Assets'))
+                 for suffix in ('Details', 'Assets'))
 
 
 def _validate_map_registration(root, contract):
     names = strategic_map_registration_names(contract)
     directory = root / 'Maps'
-    if not directory.is_dir() or {path.name for path in directory.iterdir()} != set(names):
+    if not directory.is_dir() or {path.name for path in directory.iterdir()} != set(names) | set(strategic_map_runtime_names(contract)):
         raise ValueError('Strategic map registration archive inventory mismatch')
-    definition, details, assets = [_archive_payloads((directory / name).read_bytes())
-                                  for name in names]
+    details, assets = [_archive_payloads((directory / name).read_bytes()) for name in names]
     map_name = contract['map_name']
-    expected = {f'NDF/Maps/{kind}/{map_name}.{suffix}'
-                for kind in MAP_DEFINITION_KINDS for suffix in ('ndfbin', 'tag')}
+    prefix = f'NDF/Maps/{map_name}/'
+    expected = {prefix + kind + suffix
+                for kind in ('MapConstante', 'MapDefinition', 'MapLoader')
+                for suffix in ('.txn', '.txn.tag', '.dbg')}
+    definition = {key: assets.pop(key) for key in list(assets) if key.startswith(prefix)}
     if set(definition) != expected:
         raise ValueError('Strategic map registration resource mismatch')
-    _, graph = decode(definition[f'NDF/Maps/MapDefinition/{map_name}.ndfbin'])
-    roots = [obj for obj in graph['objects']
-             if obj['class'] == 'TMapLoadInfo' and obj['is_top_object']]
+    _, graph = decode(definition[prefix + 'MapDefinition.txn'])
+    roots = [obj for obj in graph['objects'] if obj['class'] == 'TMapDefinition']
     if len(roots) != 1:
-        raise ValueError('Strategic map registration lacks one TMapLoadInfo')
+        raise ValueError('Strategic map registration lacks one TMapDefinition')
     properties = {prop['property_name']: prop['value'].get('value')
                   for prop in roots[0]['properties']}
     left, bottom, right, top = contract['bounds']
     if properties.get('Name') != map_name or properties.get('Size') != [right-left, top-bottom]:
         raise ValueError('Strategic map registration identity or size mismatch')
-    _, loader = decode(definition[f'NDF/Maps/MapLoader/{map_name}.ndfbin'])
+    _, loader = decode(definition[prefix + 'MapLoader.txn'])
     required = {f'Maps/{map_name}_Details.dat',
-                *(f'MapsDatapacks:/{name}' for name in strategic_map_runtime_names(contract))}
+                *(f'UserDatapacks:/Maps/{name}' for name in strategic_map_runtime_names(contract))}
     if not required <= set(loader['strings']):
         raise ValueError('Strategic map loader archive references mismatch')
     if not {'Map.ndf', 'GraphicSettings.ndf', 'HeightMap.png'} <= set(details):
@@ -135,8 +137,8 @@ def validate_strategic_map_runtime(root, contract, *, world_assets=None, strateg
     """Validate the complete runtime surface mounted by a campaign mod."""
     root = Path(root).resolve()
     names = strategic_map_runtime_names(contract)
-    data_root = root / 'DatasMap'
-    if not data_root.is_dir() or {path.name for path in data_root.iterdir() if path.is_file()} != set(names):
+    data_root = root / 'Maps'
+    if not data_root.is_dir() or {path.name for path in data_root.iterdir() if path.is_file()} != set(names) | set(strategic_map_registration_names(contract)):
         raise ValueError('Strategic map runtime archive inventory mismatch')
     archives = {name: (data_root / name).read_bytes() for name in names}
     main = _archive_payloads(archives[names[0]])
@@ -170,7 +172,7 @@ def validate_strategic_map_runtime(root, contract, *, world_assets=None, strateg
     if any(not (texture_root / name).read_bytes() for name in RUNTIME_TEXTURES):
         raise ValueError('Strategic map runtime contains an empty texture')
     declared = (root / 'Gen/DeclaredFiles.txt').read_text(encoding='utf-8').splitlines()
-    expected_declared = {'ZZ:/DatasMap/' + name for name in names}
+    expected_declared = {'ZZ:/Maps/' + name for name in names}
     expected_declared.update('ZZ:/Maps/' + name for name in strategic_map_registration_names(contract))
     if not expected_declared <= set(declared):
         raise ValueError('Strategic map runtime archives are not declared to the loader')
@@ -191,7 +193,7 @@ def publish_strategic_map_runtime(root, contract, *, datas_map=None, texture_roo
     maps = Path(maps).resolve() if maps is not None else (
         Path.home() / 'Saved Games/EugenSystems/WARNO/Datapacks/Maps')
     datas_map = Path(datas_map).resolve() if datas_map is not None else (
-        Path.home() / 'Saved Games/EugenSystems/WARNO/DatasMap')
+        Path.home() / 'Saved Games/EugenSystems/WARNO/Datapacks/Maps')
     from .game_paths import game_root
     texture_root = Path(texture_root).resolve() if texture_root is not None else (
         game_root() / 'Gen/PC/Texture' / contract['map_name'])
@@ -205,7 +207,7 @@ def publish_strategic_map_runtime(root, contract, *, datas_map=None, texture_roo
             or {path.name for path in texture_root.iterdir() if path.is_file() and path.suffix == '.tgv'}
                != RUNTIME_TEXTURES):
         raise ValueError('Locally cooked strategic map textures are missing')
-    destination_data = root / 'DatasMap'
+    destination_data = root / 'Maps'
     destination_data.mkdir(parents=True, exist_ok=True)
     if any(destination_data.iterdir()):
         raise ValueError('Candidate DatasMap directory is not empty')
@@ -228,13 +230,13 @@ def publish_strategic_map_runtime(root, contract, *, datas_map=None, texture_roo
         shutil.copyfile(texture_root / name, destination_textures / name)
     destination_maps = root / 'Maps'
     destination_maps.mkdir(parents=True, exist_ok=True)
-    if any(destination_maps.iterdir()):
+    if {entry.name for entry in destination_maps.iterdir()} != set(names):
         raise ValueError('Candidate Maps directory is not empty')
     for name in registration_names:
         shutil.copyfile(maps / name, destination_maps / name)
     declared_path = root / 'Gen/DeclaredFiles.txt'
     declared = declared_path.read_text(encoding='utf-8').splitlines()
-    expected_declared = {'ZZ:/DatasMap/' + name for name in names}
+    expected_declared = {'ZZ:/Maps/' + name for name in names}
     expected_declared.update('ZZ:/Maps/' + name for name in registration_names)
     if not expected_declared <= set(declared):
         declared.extend(sorted(expected_declared - set(declared)))

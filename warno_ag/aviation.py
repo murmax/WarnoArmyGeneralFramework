@@ -118,7 +118,7 @@ def authored_airfield(row):
     ])
 
 
-def airfield_descriptor_contract(raw, compiled):
+def airfield_descriptor_contract(raw, compiled, debug_names=()):
     from uuid import UUID
     from .cndf import decode
     from .current_campaign import _property
@@ -153,6 +153,10 @@ def airfield_descriptor_contract(raw, compiled):
         by_class = {module['class']: module for module in modules}
 
         def value(kind, name, default=None):
+            if name == '_ShortDatabaseName' and debug_names:
+                return debug_names[by_class[kind]['id']]
+            if name == '_ShortDatabaseName' and by_class[kind]['id'] in graph['exports']:
+                return graph['exports'][by_class[kind]['id']].rsplit('/', 1)[-1]
             return next((prop['value'].get('value') for prop in by_class[kind]['properties']
                          if prop['property_name'] == name), default)
 

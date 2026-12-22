@@ -549,6 +549,17 @@ Required: schema 1, id, template, bounds, capacity, slots, script, battalion_cat
 
 ### strategic_map
 
+For a custom campaign on WARNO 217301, set these two fields inside the existing `strategic_map` block in `profile.yaml`. Keep the other map fields in place.
+
+```yaml
+  tactical_policy: terrain_pool
+  battleground_region: Caribbean
+```
+
+`Caribbean` selects the tactical battlefields used by Cuba Libre! in Tropic Storm. Use `Europe` for the European pool. Omitting the field preserves the European default. The names are case-sensitive. The setting is incompatible with `fixed_battleground`. It leaves the strategic map, units, objectives and campaign rules unchanged. Rebuild and start a fresh campaign. Caribbean testing used an installation with Tropic Storm.
+
+To verify a battle, run `python scripts/check_campaign_links.py <candidate> <campaign.compiled.json> --game <WARNO> --replay <battle.rpl3>`. Use the candidate and compiled paths from build-result.json. The report links the replay's tactical scenario to the installed terrain and checks the Caribbean marker. Check the reported mod ID when comparing multiple versions of one campaign.
+
 Requires id, map_name, dimensions width/height, render_cases width/height, bounds, default_terrain, and **either** tactical_policy **or** fixed_battleground. Optional playable_bounds.
 
 IDs/map_name are native identifiers starting with a Latin letter. Dimensions/render cases are positive integers. Bounds match profile/world extents; dimensions match authored grid/playable region, not PNG pixels or render-case count. Playable bounds form a nested ordered region.

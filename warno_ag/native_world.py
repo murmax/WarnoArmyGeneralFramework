@@ -119,7 +119,7 @@ def prepare_native_world(compiled, destination):
     with Image.open(surface_path) as image:
         if image.convert('RGBA').getchannel('A').getextrema() != (255, 255):
             raise ValueError('Native map surface must be opaque')
-        image.convert('RGB').save(root / 'Div_map.webp', lossless=True)
+        image.convert('RGB').save(root / 'Div_map.png', lossless=True)
     map_source = (root / 'Map.ndf').read_text(encoding='utf-8-sig')
     map_source, count = re.subn(r"(?m)^(\s*MapName\s+is\s*)'[^']*'", lambda match: match[1] + "'" + map_name + "'", map_source)
     if count != 1:
@@ -144,6 +144,8 @@ def prepare_native_world(compiled, destination):
 
 
 def _run_phase(game, output, name, command, timeout=600):
+    if shutil.disk_usage(game).free < 20 * 1024**3:
+        raise RuntimeError('Insufficient free space for map build and reserve')
     runner = Path(__file__).resolve().parents[1] / 'scripts/run_observed_build.py'
     phase = output / name
     print('Native world: ' + name, file=sys.stderr, flush=True)
@@ -221,9 +223,13 @@ def verify_native_world_payload(root, source):
     main = unpack(root / 'DatasMap' / (name + '.dat'))
     details = unpack(root / 'Maps' / (name + '_Details.dat'))
     assets = unpack(root / 'Maps' / (name + '_Assets.dat'))
-    definitions = unpack(root / 'Maps' / (name + '_Definition.dat'))
-    _, map_info = decode(definitions['NDF/Maps/MapDefinition/' + name + '.ndfbin'])
-    names = [prop['value'].get('value') for obj in map_info['objects'] if obj['class'] == 'TMapLoadInfo'
+    transaction = f'NDF/Maps/{name}/MapDefinition.txn'
+    if transaction in assets:
+        _, map_info = decode(assets[transaction])
+    else:
+        definitions = unpack(root / 'Maps' / (name + '_Definition.dat'))
+        _, map_info = decode(definitions['NDF/Maps/MapDefinition/' + name + '.ndfbin'])
+    names = [prop['value'].get('value') for obj in map_info['objects'] if obj['class'] in ('TMapLoadInfo', 'TMapDefinition')
              for prop in obj['properties'] if prop['property_name'] == 'Name']
     if names != [name]:
         raise ValueError('Rebuilt map registration has the wrong identity')
@@ -241,7 +247,7 @@ def verify_native_world_payload(root, source):
     if baked.size[0] < 2 or baked.size[1] < 2:
         raise ValueError('Baked native heightfield is empty')
     cooked_surface, _ = read_texture(assets['PC/Texture/' + name + '/Div_map.tgv'])
-    with Image.open(io.BytesIO(details['Div_map.webp'])) as original:
+    with Image.open(io.BytesIO(details['Div_map.png'])) as original:
         expected = original.convert('RGB')
         actual = cooked_surface.convert('RGB')
         if expected.size != actual.size:

@@ -6,13 +6,14 @@ import hashlib
 import json
 import math
 from pathlib import Path
+from .modgen_registry import cluster
 import shutil
 import struct
 
 from .archives import read_directory, pack_v3, clone_v3
 from .cndf import (decode, append_graph_objects, rebuild_objects, rebuild_sections,
                    encode_strings)
-from .current_campaign import (DETAILS_LAYERS, DETAILS_RESOURCES, GAME_DATA,
+from .current_campaign import (load_details_layers, DETAILS_RESOURCES, GAME_DATA,
                                EVENT_TEXT, _dictionary_keys, _int32_words,
                                _property, build_current_definition)
 from .full_campaign import SCENARIO, _pack_trad, _trad_data
@@ -147,13 +148,14 @@ def _payloads(raw):
     }
 
 
-def patch_authored_pawn_states(raw, compiled):
+def patch_authored_pawn_states(raw, compiled, *, debug_path=None):
     """Apply deployment fatigue/AP values to the authored Pawn descriptors.
 
     A strategic Pawn descriptor owns these values, so the same catalog entry
     cannot be deployed twice with contradictory state.  The public compiler
     reports that conflict before touching the binary.
     """
+    cloned_from = []
     requested = {}
     for row in compiled["deployments"]:
         state = (row["fatigue"], row["action_points"], bool(row['frozen_turns']) and
@@ -201,6 +203,7 @@ def patch_authored_pawn_states(raw, compiled):
         fatigue_module["id"] = len(objects)
         fatigue_module["is_top_object"] = False
         objects.append(fatigue_module)
+        cloned_from.extend([source_ap["id"], source_fatigue["id"]])
         for item in module_refs:
             if item.get("object_id") == source_ap["id"]:
                 item["object_id"] = ap["id"]
@@ -235,6 +238,9 @@ def patch_authored_pawn_states(raw, compiled):
     if len(check["objects"]) != len(graph["objects"]) + 2 * len(requested):
         raise ValueError("Pawn-state patch private-module count mismatch")
     pawn_state_contract(result, compiled)
+    if debug_path is not None:
+        from .transaction_debug import clone_locations
+        debug_path.write_bytes(clone_locations(debug_path.read_bytes(), original_count, cloned_from))
     return result, report
 
 
@@ -245,15 +251,7 @@ def build_authored_details(compiled, source=DEFAULT_DETAILS):
     if sha256(source.read_bytes()) != template["details_sha256"]:
         raise ValueError("Bruderkrieg Details fingerprint mismatch")
     data_root = source.parents[3]
-    payloads = {}
-    for relative, digest in DETAILS_LAYERS:
-        layer = data_root / relative
-        raw = layer.read_bytes()
-        if sha256(raw) != digest:
-            raise ValueError(f"Bruderkrieg Details layer fingerprint mismatch: {relative}")
-        payloads.update(_payloads(raw))
-    if set(payloads) != DETAILS_RESOURCES:
-        raise ValueError("Incomplete Bruderkrieg Details overlay")
+    payloads = load_details_layers(data_root)
 
     strategic_map = compiled.get('adapter', {}).get('strategic_map')
     if strategic_map:
@@ -3271,6 +3269,34 @@ def _unique_localized_names(names):
     return unique
 
 
+def _publish_alliance_names(root, definition):
+    """The loader resolves PlayerName against MAP before scenario dictionaries mount."""
+    script = _payloads(definition)[f"NDF/Scenarios/GDScript/{SCENARIO}.ndfbin"]
+    _, graph = decode(script)
+    sides = {}
+    for obj in graph['objects']:
+        if obj['class'] != 'TGDVariableCamp':
+            continue
+        props = {p['property_name']: p['value'] for p in obj['properties']}
+        if 'PlayerName' not in props:
+            continue
+        key = bytes.fromhex(props['PlayerName']['value_hex'])
+        alliance = props.get('Alliance', {}).get('value', 0)
+        if not key.startswith(b'RDLN') or alliance not in (0, 1):
+            raise ValueError('Unexpected campaign side token')
+        sides[key] = alliance
+    names = {'RU': ('СССР', 'НАТО'), 'FR': ('URSS', 'OTAN'), 'SPA': ('URSS', 'OTAN'),
+             'GER': ('UdSSR', 'NATO'), 'POL': ('ZSRR', 'NATO'), 'SC': ('苏联', '北约')}
+    for path in (root / 'Gen').rglob('*.dic'):
+        if (path.stem.startswith('MAPS') and 'Core' in path.parts) or (
+                SCENARIO in path.parts and path.stem.startswith('Localization-')):
+            values = _trad_data(path.read_bytes())
+            labels = names.get(_dictionary_language(path), ('USSR', 'NATO'))
+            for key, side in sides.items():
+                values[key] = labels[side]
+            path.write_bytes(_pack_trad(values))
+
+
 def patch_authored_localisation(root, compiled):
     """Publish authored UI strings and remove reachable-content wording from Bruderkrieg."""
     from .localisation import validate_ui_names
@@ -3407,7 +3433,7 @@ def patch_authored_localisation(root, compiled):
 def authored_oob_contract(root, compiled):
     """Compare actual compiled company/platoon packs against public YAML."""
     root = Path(root)
-    _, graph = decode((root / "Gen/NDF/GFX/Deck.ndfbin").read_bytes())
+    _, graph = decode((cluster(root / 'Gen', 'GFX/Deck')).read_bytes())
     exports = {path: oid for oid, path in graph["exports"].items()}
     loc = root / "Gen/Localisation/Localisation" / authored_build_name(root)
     texts = {}
@@ -3416,8 +3442,8 @@ def authored_oob_contract(root, compiled):
     authored_rows = [row['oob'] for row in compiled['battalions'] if 'oob' in row
                      and 'division_definition' in row['oob']]
     if authored_rows:
-        _, divisions = decode((root / 'Gen/NDF/GFX/Division.ndfbin').read_bytes())
-        _, commands = decode((root / 'Gen/NDF/UI/BattleOrder.ndfbin').read_bytes())
+        _, divisions = decode((cluster(root / 'Gen', 'GFX/Division')).read_bytes())
+        _, commands = decode((cluster(root / 'Gen', 'UI/BattleOrder')).read_bytes())
         division_exports = {path: divisions['objects'][oid] for oid, path in divisions['exports'].items()}
         command_exports = {path: commands['objects'][oid] for oid, path in commands['exports'].items()}
         for oob in authored_rows:
@@ -3511,8 +3537,14 @@ def validate_authored_candidate(root, compiled):
     from .current_campaign import VANILLA_MAPS, _vanilla_maps
     validate_scenario_config((root / "Config.ini").read_bytes(), identity['display_name'],
                              local_mod_id=identity.get('local_mod_id'))
+    modern = (root / 'AGF-authored.agf').is_file()
+    kind = 'Assets' if modern else 'Definition'
+    if modern:
+        from .transaction_package import validate_transactions
+        validate_transactions(root, GAME_DATA.parents[1], compiled)
     if {path.name for path in (root / "Scenarios").glob("*.dat")} != {
-            f"{scenario}_Definition.dat", f"{scenario}_Details.dat"}:
+            f"{scenario}_{kind}.dat", f"{scenario}_Details.dat",
+            *([f"{scenario}_ScenariosData.dat"] if modern else [])}:
         raise ValueError("Authored candidate has unexpected scenario archives")
     declared = set((root / "Gen/DeclaredFiles.txt").read_text(encoding="utf-8").splitlines())
     for language in VANILLA_MAPS:
@@ -3542,9 +3574,9 @@ def validate_authored_candidate(root, compiled):
                 raise ValueError("Authored runtime dictionary is not mounted")
             if any(values.get(key) != text for key, text in expected_text.items()):
                 raise ValueError("Authored runtime text mismatch")
-    definition = root / f"Scenarios/{scenario}_Definition.dat"
+    definition = root / ('AGF-authored.agf' if modern else f'Scenarios/{scenario}_Definition.dat')
     details = root / f"Scenarios/{scenario}_Details.dat"
-    pawn = root / "Gen/NDF/GFX/Pawn.ndfbin"
+    pawn = cluster(root / 'Gen', 'GFX/Pawn')
     for path in (definition, details, pawn):
         if not path.is_file():
             raise ValueError(f"Authored candidate resource is missing: {path}")
@@ -3567,16 +3599,25 @@ def validate_authored_candidate(root, compiled):
     production_localisation = validate_ingame_choices(root, set(ingame_text['US']), ingame_text)
     state_report = pawn_state_contract(pawn.read_bytes(), compiled)
     from .pawn import pawn_strategy_contract, ghost_mimetic_contract
-    strategy_report = pawn_strategy_contract(pawn.read_bytes(), compiled)
+    debug_names = ()
+    if pawn.suffix == '.txn':
+        from .transaction_debug import locations
+        debug_names = [row.split(b';', 1)[0].decode('utf8') for row in
+                       locations(pawn.with_suffix('.dbg').read_bytes(), len(pawn_graph['objects']))]
+    strategy_report = pawn_strategy_contract(pawn.read_bytes(), compiled, debug_names)
     from .aviation import airfield_descriptor_contract
-    airfield_report = airfield_descriptor_contract(pawn.read_bytes(), compiled)
-    depiction = root / 'Gen/NDF/GFX/Depiction.ndfbin'
+    airfield_report = airfield_descriptor_contract(pawn.read_bytes(), compiled, debug_names)
+    depiction = cluster(root / 'Gen', 'GFX/Depiction')
     if not depiction.is_file():
         raise ValueError('Missing ghost mimetic registry binary')
     ghost_report = ghost_mimetic_contract(depiction.read_bytes(), compiled)
     oob_report = authored_oob_contract(root, compiled)
     detail_payloads = _payloads(details.read_bytes())
     expected_details, _ = build_authored_details(compiled)
+    if modern:
+        from .archives import pack_v3
+        sources = _payloads((root / 'Scenarios' / (scenario + '_ScenariosData.dat')).read_bytes())
+        expected_details = pack_v3({**_payloads(expected_details), **sources})
     if details.read_bytes() != expected_details:
         raise ValueError("Authored geography content differs from compiled config")
     runtime = detail_payloads["out/LevelDesign.ndfbin"]
@@ -3652,10 +3693,14 @@ def assemble_authored_candidate(base_candidate, destination, compiled, *, event_
     definition_path.write_bytes(definition)
     details, details_report = build_authored_details(compiled)
     (destination / f"Scenarios/{SCENARIO}_Details.dat").write_bytes(details)
-    pawn_path = destination / "Gen/NDF/GFX/Pawn.ndfbin"
-    pawn, state_report = patch_authored_pawn_states(pawn_path.read_bytes(), compiled)
+    pawn_path = cluster(destination / 'Gen', 'GFX/Pawn')
+    pawn, state_report = patch_authored_pawn_states(
+        pawn_path.read_bytes(), compiled,
+        debug_path=pawn_path.with_suffix('.dbg') if pawn_path.suffix == '.txn' else None)
     pawn_path.write_bytes(pawn)
     localisation_report = patch_authored_localisation(destination, compiled)
+    if pawn_path.suffix == '.txn':
+        _publish_alliance_names(destination, definition)
     localisation_report['ingame'] = publish_ingame_choices(destination, authored_ingame_text(compiled))
     from .campaign_identity import isolate_candidate_identity
     isolate_candidate_identity(destination, compiled)
@@ -3727,6 +3772,9 @@ def package_authored_campaign(source, profile, modgen_output, destination, *,
         raw.decode('utf-8')
         (candidate / 'AGF_ASSET_CREDITS.txt').write_bytes(raw)
     config = destination / "compiled/campaign.compiled.json"
+    if (candidate / 'Gen/NDF/GFX/Pawn.txn').is_file():
+        from .transaction_package import materialize
+        build_report['transactions'] = materialize(candidate, GAME_DATA.parents[1], compiled)
     bundle = write_full_bundle(candidate, config)
     report = {"candidate": str(candidate), "config": str(config), "bundle": str(bundle),
               "compile": compile_report, "build": build_report,

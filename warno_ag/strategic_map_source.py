@@ -5,11 +5,11 @@ from PIL import Image
 
 
 REQUIRED_TEXTURES = {
-    'Div_map.webp': 'RGB',
+    'Div_map.png': 'RGB',
     'HeightMap.png': 'I;16',
-    'Minimap.webp': 'RGB',
-    'Overview.webp': ('RGB', 'RGBA'),
-    'Preview.webp': 'RGB',
+    'Minimap.png': 'RGB',
+    'Overview.png': ('RGB', 'RGBA'),
+    'Preview.png': 'RGB',
     'sdb.png': 'RGB',
     'Splat_map.png': 'RGB',
     'WaterFlow.png': 'RGB',
@@ -75,11 +75,11 @@ def write_blank_levelbuild_source(destination, *, map_name, render_cases_x=2,
         for x in range(texture_size):
             height_pixels[x, y] = 0
     images = {
-        'Div_map.webp': surface,
+        'Div_map.png': surface,
         'HeightMap.png': height,
-        'Minimap.webp': surface.copy(),
-        'Overview.webp': surface.convert('RGBA'),
-        'Preview.webp': surface.copy(),
+        'Minimap.png': surface.copy(),
+        'Overview.png': surface.convert('RGBA'),
+        'Preview.png': surface.copy(),
         'sdb.png': surface.copy(),
         'Splat_map.png': Image.new('RGB', (texture_size, texture_size), (255, 0, 0)),
         'WaterFlow.png': Image.new('RGB', (texture_size, texture_size), (128, 128, 128)),
@@ -98,7 +98,7 @@ def write_blank_levelbuild_source(destination, *, map_name, render_cases_x=2,
         "export GraphicSettings is TPerMapGraphicSettings\n"
         "(\n"
         "    GrassParameters = $/GraphicSettings/Grass/GrassParameters_Fulda\n"
-        "    BricoGrass = $/GraphicSettings/BricoGrass/Fulda\n"
+        "    BricoGrass = $/GraphicSettings/Grass/Fulda_Vegetation\n"
         "    SplattingConfig = $/GraphicSettings/Splatting/Strategic\n"
         "    WaterParameters = $/GraphicSettings/Water/mer\n"
         "    RockParameters = $/GraphicSettings/Rock/RockFulda\n"
