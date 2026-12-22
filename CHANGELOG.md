@@ -2,6 +2,8 @@
 
 ## 1.1.2 — WARNO 217301 compatibility
 
+- Choose European or Caribbean tactical battlefields in profile.yaml with `strategic_map.battleground_region`. Check the terrain loaded in a battle with `scripts/check_campaign_links.py --replay`.
+
 - Build maps and register campaigns with the current WARNO tools. Package scenario transactions, their debug files, changed sources and all eight dictionary variants.
 - Fix archive lookup, campaign map markers, silent briefings and tactical battle region selection. Restore the Soviet reserve ZU-23-2 used by Kacha with the current towed weapon as its base.
 - Keep Kacha V20 campaign data and balance settings unchanged. Start a new campaign. Saves from earlier builds are not migrated.

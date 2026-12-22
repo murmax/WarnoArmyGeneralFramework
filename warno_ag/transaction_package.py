@@ -11,6 +11,7 @@ from .cndf import decode, encode_strings, rebuild_sections
 from .game_resources import GameResources, ResourceSet
 from .transaction_debug import locations
 from .transaction_script import migrate_script
+from .strategic_map_contract import DEFAULT_REGION
 
 STOCK = 'CampagneStrat_Bruderkrieg'
 
@@ -69,7 +70,8 @@ def _runtime_script(txn, compiled):
                                                       if p['property_name'] == 'Position')
         txn = rebuild_sections(doc, {'OBJE': encode_objects(original['objects'])})
         txn, _ = compact_script(txn, roots)
-    txn = migrate_script(txn)
+    region = (adapter.get('strategic_map') or {}).get('battleground_region', DEFAULT_REGION)
+    txn = migrate_script(txn, region=region)
     doc, graph = decode(txn)
     if dynamic:
         for obj in graph['objects']:

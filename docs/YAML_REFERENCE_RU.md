@@ -691,6 +691,17 @@ objects:
 
 ### strategic_map
 
+Для своей кампании в WARNO 217301 укажите два поля внутри существующего блока `strategic_map` в `profile.yaml`. Сохраните остальные поля карты.
+
+```yaml
+  tactical_policy: terrain_pool
+  battleground_region: Caribbean
+```
+
+`Caribbean` выбирает тактические карты кампании Cuba Libre! из Tropic Storm. Для европейских карт укажите `Europe` или пропустите поле. Регистр важен. Совмещать настройку с `fixed_battleground` нельзя. География стратегической карты, войска, цели и правила кампании сохраняются. После сборки начните новую кампанию. Проверка карибских карт проводилась с установленным Tropic Storm.
+
+Для проверки боя запустите `python scripts/check_campaign_links.py <candidate> <campaign.compiled.json> --game <WARNO> --replay <бой.rpl3>`. Пути к сборке и скомпилированной кампании есть в build-result.json. Скрипт находит тактический сценарий из повтора, определяет его карту по данным игры и проверяет карибскую метку. Если у вас несколько версий одной кампании, сверьте ID мода в отчёте.
+
 Обязательны `id`, `map_name`, `dimensions: {width,height}`, `render_cases: {width,height}`, `bounds`, `default_terrain` и **либо** `tactical_policy`, **либо** `fixed_battleground`. Дополнительно `playable_bounds`.
 
 - `id` и `map_name` — нативные имена с первой латинской буквой; dimensions/render_cases — положительные целые.

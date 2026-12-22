@@ -1,6 +1,7 @@
 """Translate the authored 201602 intermediate graph for the transaction loader."""
 import struct
 
+from .strategic_map_contract import DEFAULT_REGION, validate_battleground_region
 from .cndf import decode, encode_objects, encode_strings, rebuild_sections
 
 TAGS = {'TGDTagPosition', 'TGDTagUnitGroup', 'TGDTagDetecteur'}
@@ -9,14 +10,15 @@ INTEGER = 'TGDVariableInteger'
 RENAME = {'TGDDescriptorLaunchEffetStandard': 'TGDDescriptorLaunchEffetMap'}
 
 
-def migrate_script(raw):
+def migrate_script(raw, *, region=DEFAULT_REGION):
+    validate_battleground_region(region)
     doc, graph = decode(raw)
     classes = [RENAME.get(name, name) for name in graph['classes']]
     if len(set(classes)) != len(classes):
         raise ValueError('Mixed legacy and modern script classes')
     objects = graph['objects']
     extra = _silent_dialogs(doc, graph, classes)
-    _register_region(graph, classes, extra)
+    _register_region(graph, classes, extra, region)
     count = len(objects)
     fields = {}
 
@@ -65,7 +67,7 @@ def migrate_script(raw):
 
 
 
-def _register_region(graph, classes, sections):
+def _register_region(graph, classes, sections, region):
     """217301 needs a tactical pool before starting the first strategic turn."""
     objects = graph['objects']
     root = next((i for i, v in graph['exports'].items() if v == '$/GDScript/RootDescriptor'), None)
@@ -79,14 +81,19 @@ def _register_region(graph, classes, sections):
     actions = value(sequence, 'SubActions')
     kinds = [classes[a['class_id']] for a in actions['items']]
     cls = 'TGDDescriptorSetBattlegroundRegion'
+    if kinds.count(cls) > 1:
+        raise ValueError('Duplicate battleground region in opening sequence')
     if cls in kinds:
+        index = actions['items'][kinds.index(cls)]['object_id']
+        if value(index, 'RegionName')['value'] != region:
+            raise ValueError('Existing battleground region conflicts with campaign profile')
         return
     position = kinds.index('TGDDescriptorLoadingDone') + 1
     if cls not in classes:
         classes.append(cls)
     strings = graph['strings']
-    if 'Europe' not in strings:
-        strings.append('Europe')
+    if region not in strings:
+        strings.append(region)
     sections['STRG'] = encode_strings(strings)
     actions['items'].insert(position, dict(type_id=0xbbbbbbbb, type='obj_ref',
                                     reference_prefix=True, class_id=classes.index(cls),
@@ -94,7 +101,7 @@ def _register_region(graph, classes, sections):
     actions['length'] = len(actions['items'])
     objects.append(dict(id=len(objects), class_id=classes.index(cls), properties=[
         dict(property_name='RegionName', value=dict(type_id=7, type='strg_ref',
-             reference_prefix=False, index=strings.index('Europe')))]))
+             reference_prefix=False, index=strings.index(region)))]))
 
 
 def _silent_dialogs(doc, graph, classes):
