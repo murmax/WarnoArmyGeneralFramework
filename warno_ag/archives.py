@@ -15,6 +15,9 @@ from .storage import write_json
 
 def dictionary_v3(dictionary, base):
     """Strict current-format tree reader, bounded to checksummed bytes only."""
+    # Empty patch archives use a one-byte name length for the root only.
+    if dictionary == struct.pack('<IIB', 1, 0, 0):
+        return []
     cursor, dirs, endings, entries = 0, [], [], []
     while cursor < len(dictionary):
         start = cursor
@@ -282,6 +285,7 @@ def repack_v3(raw, replacements):
 
 def _v3_dictionary(records):
     """Serialize a deterministic EDAT v3 path tree from (path, offset, data)."""
+    records = list(records)
     root={'directories':OrderedDict(),'files':[]}
     for path,offset,data in records:
         if not isinstance(path,str) or not path or '\0' in path:
@@ -297,20 +301,29 @@ def _v3_dictionary(records):
         if parts[-1] in node['directories'] or any(name==parts[-1] for name,_,_ in node['files']):
             raise ValueError('Duplicate EDAT virtual path')
         node['files'].append((parts[-1],offset,data))
-    def directory(name,node,root_record=False):
-        children=bytearray()
-        for child_name,child in node['directories'].items():
-            children.extend(directory(child_name+'/',child))
-        for filename,offset,data in node['files']:
-            encoded=filename.encode('latin1')+b'\0'
-            length=40+len(encoded)
-            children.extend(struct.pack('<IIQQ',0,length,offset,len(data)))
-            children.extend(struct.pack('<I',zlib.crc32(data))+bytes(12)+encoded)
-        encoded=name.encode('latin1')+b'\0'
-        group=8+len(encoded)
-        length=0 if root_record else group+len(children)
-        return struct.pack('<II',group,length)+encoded+children
-    return bytes(directory('',root,True))
+    # WARNO searches a radix tree. A nonzero sibling stride on the last
+    # node lets an unsuccessful lookup continue beyond the dictionary.
+    from itertools import groupby
+    from os.path import commonprefix
+
+    def children(rows):
+        groups = [list(g) for _, g in groupby(rows, key=lambda row: row[0][:1])]
+        result = bytearray()
+        for index, group in enumerate(groups):
+            prefix = commonprefix([row[0] for row in group])
+            encoded = prefix.encode('latin1') + b'\0'
+            if len(group) == 1:
+                _, offset, data = group[0]
+                header = 0
+                body = struct.pack('<QQI', offset, len(data), zlib.crc32(data)) + bytes(12) + encoded
+            else:
+                header = 8 + len(encoded)
+                body = encoded + children([(s[len(prefix):], off, data) for s, off, data in group])
+            stride = 0 if index == len(groups) - 1 else 8 + len(body)
+            result.extend(struct.pack('<II', header, stride) + body)
+        return bytes(result)
+
+    return struct.pack('<IIB', 9, 0, 0) + children(sorted(records))
 
 
 def pack_v3(payloads):

@@ -2,11 +2,12 @@
 from pathlib import Path
 from functools import lru_cache
 import re
+from .game_paths import tactical_units, template_root
 
 
 @lru_cache(maxsize=1)
 def current_visual_catalog():
-    return build_visual_catalog(Path(__file__).resolve().parents[1] / 'artifacts/modgen-201602-template')
+    return build_visual_catalog(template_root())
 
 
 def _source(path):
@@ -37,7 +38,7 @@ def build_visual_catalog(template_root):
     if len(textures) != len(set(textures)):
         raise ValueError('Ambiguous tactical unit texture registration')
     textures = set(textures)
-    units_path = root / 'GameData/Generated/Gameplay/Gfx/UniteDescriptor.ndf'
+    units_path = tactical_units(root)
     text = _source(units_path)
     blocks = re.split(r'\bexport\s+Descriptor_Unit_(\w+)\s+is\s+TEntityDescriptor\b', text)
     catalog = {}

@@ -51,11 +51,11 @@ def prepare_world_source(source, destination, *, scene_template, scenery_catalog
         root = staged / 'LevelBuild' / compiled['map_name']
         write_blank_levelbuild_source(root, map_name=compiled['map_name'],
                                      render_cases_x=cases['width'], render_cases_y=cases['height'])
-        for name in ('HeightMap.png', 'Div_map.webp'):
+        for name in ('HeightMap.png', 'Div_map.png'):
             shutil.copyfile(staged / 'compiled' / name, root / name)
-        with Image.open(staged / 'compiled/Div_map.webp') as surface:
-            for name, size in [('Minimap.webp', (512, 512)), ('Overview.webp', (256, 256)),
-                               ('Preview.webp', (1024, 1024))]:
+        with Image.open(staged / 'compiled/Div_map.png') as surface:
+            for name, size in [('Minimap.png', (512, 512)), ('Overview.png', (256, 256)),
+                               ('Preview.png', (1024, 1024))]:
                 surface.resize(size, Image.Resampling.LANCZOS).save(root / name, lossless=True)
         for name in ('sdb.png', 'Splat_map.png'):
             Image.new('RGB', (512, 512), (0, 0, 0)).save(root / name)

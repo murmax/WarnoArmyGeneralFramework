@@ -1,5 +1,6 @@
 """A bounded strategic briefing panel with independent picture and text frames."""
 from pathlib import Path
+from .modgen_registry import cluster
 import re
 import yaml
 from .cndf import decode
@@ -217,7 +218,7 @@ template AGF_ChoiceOverlay [] is BUCKContainerDescriptor
 def verify_cinematic_layout(gen, compiled, *, require_graphic_caption_bounds=False):
     if compiled.get('cinematics', {}).get('layout') != 'briefing':
         return None
-    _, graph = decode((Path(gen) / 'NDF/UI/Components.ndfbin').read_bytes())
+    _, graph = decode((cluster(Path(gen), 'UI/Components')).read_bytes())
     name='AGF_BriefingSlideV2' if compiled['cinematics'].get('layout_version')==2 else 'AGF_BriefingSlide'
     matches = []
     for obj in graph['objects']:

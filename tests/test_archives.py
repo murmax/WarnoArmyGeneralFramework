@@ -9,6 +9,29 @@ PACK = Path(r'C:\Program Files (x86)\Steam\steamapps\common\WARNO\Data\PC\197351
 DEFINITION = Path(r'C:\Program Files (x86)\Steam\steamapps\common\WARNO\Data\PC\201602\Scenarios\CampagneStrat_Bruderkrieg_Definition.dat')
 
 
+class RadixDictionaryTests(unittest.TestCase):
+    def test_sibling_termination_and_prefix_keys(self):
+        def leaf(suffix, stride):
+            return struct.pack('<II', 0, stride) + bytes(32) + suffix + b'\0'
+
+        expected = (struct.pack('<IIB', 9, 0, 0) + struct.pack('<II', 14, 0) +
+                    b'a.txn\0' + leaf(b'', 41) + leaf(b'.tag', 0))
+        data = archives.pack_v3({'a.txn.tag': b'', 'a.txn': b''})
+        self.assertEqual(archives.read_directory(data)[2], expected)
+
+    def test_installed_217301_dictionary(self):
+        path = PACK.parents[3] / '212400/217301/Scenarios' / PACK.name
+        if not path.is_file():
+            self.skipTest('WARNO 217301 required')
+        raw = path.read_bytes()
+        header, entries, dictionary = archives.read_directory(raw)
+        records = []
+        for obj in entries:
+            start = header.file_offset + obj.offset
+            records.append((obj.path, obj.offset, raw[start:start + obj.size]))
+        self.assertEqual(archives._v3_dictionary(records), dictionary)
+
+
 @unittest.skipUnless(PACK.exists(), 'Local EDAT v3 fixture required')
 class ArchiveTests(unittest.TestCase):
     def setUp(self):

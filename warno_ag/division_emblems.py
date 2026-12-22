@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from .modgen_registry import cluster
 import shutil
 
 import yaml
@@ -58,14 +59,14 @@ def stage_emblems(source, workspace):
     content = bank.read_text(encoding='utf-8')
     fragment = []
     for row in rows:
-        if row['token'] + ' is TUIResourceTexture_Common' in content:
+        if row['token'] + ' is TUIResourceTexture' in content:
             raise ValueError('Campaign emblem token collides with a stock resource')
         destination = workspace / row['asset']
         if destination.exists():
             raise ValueError('Campaign emblem collides with an existing image')
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(root / row['image'], destination)
-        fragment.append(f"{row['token']} is TUIResourceTexture_Common\n"
+        fragment.append(f"{row['token']} is TUIResourceTexture\n"
                         f"(\n    FileName = \"GameData:/{row['asset'].removeprefix('GameData/')}\"\n)\n")
     fragment.extend(['unnamed TBUCKToolAdditionalTextureBank', '(', '    Textures = MAP', '    ['])
     fragment.extend(f'        ("{row["token"]}", MAP [(~/ComponentState/Normal, ~/{row["token"]})]),'
@@ -81,7 +82,7 @@ def verify_runtime_emblems(gen, rows):
     gen = Path(gen).resolve()
     if not rows:
         return {'count': 0, 'tokens': []}
-    components = gen / 'NDF/UI/Components.ndfbin'
+    components = cluster(gen, 'UI/Components')
     _, graph = decode(components.read_bytes())
     requested = {row['token'] for row in rows}
     bindings = {}

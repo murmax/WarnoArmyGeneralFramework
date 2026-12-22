@@ -55,6 +55,9 @@ def freeze_native_compiler_output(workspace, destination):
     destination.mkdir(parents=True)
     shutil.copytree(workspace / 'Gen', destination / 'Gen')
     shutil.copyfile(workspace / 'Config.ini', destination / 'Config.ini')
+    if (workspace / 'Gen/NDF/GFX/Pawn.txn').is_file():
+        from .transaction_package import changed_sources
+        changed_sources(workspace, destination, '', '')
     inventory = {path.relative_to(destination).as_posix(): sha256(path.read_bytes())
                  for path in destination.rglob('*') if path.is_file()}
     report = {'format': 'agf-native-compiler-template/v1', 'source': str(workspace), 'files': inventory,

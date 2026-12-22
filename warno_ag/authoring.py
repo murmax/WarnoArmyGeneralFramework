@@ -441,6 +441,9 @@ def compile_campaign(source, profile_path, destination=None):
     from .visual_catalog import current_visual_catalog
     pack_signatures = dict(strategic_pack_signatures())
     unit_catalog = current_visual_catalog() if custom_packs_doc['packs'] else {}
+    from .reserve_aa import RESERVE, GROUND
+    if GROUND in unit_catalog and RESERVE not in unit_catalog:
+        unit_catalog = {**unit_catalog, RESERVE: unit_catalog[GROUND]}
     custom_packs = []
     for row in custom_packs_doc['packs']:
         _exact(row, {'id', 'unit', 'transport', 'experience', 'number'}, 'custom strategic pack')

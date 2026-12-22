@@ -12,16 +12,20 @@ import json
 from pathlib import Path
 import shutil
 import stat
+import sys
 import uuid
 import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
+if __package__ in (None, ''):
+    sys.path.insert(0, str(ROOT))
+from warno_ag.game_paths import UNIT_SOURCES
+
 ARTIFACTS = ROOT / "artifacts"
-DESTINATION = ARTIFACTS / "modgen-201602-template"
+DESTINATION = ARTIFACTS / "modgen-template"
 REQUIRED = (
     "GameData/Generated/Gameplay/Decks/StrategicPacks.ndf",
-    "GameData/Generated/Gameplay/Gfx/UniteDescriptor.ndf",
     "GameData/Generated/Gameplay/Decks/DivisionRules.ndf",
 )
 MAX_ENTRIES = 10_000
@@ -45,7 +49,7 @@ def prepare(game_root: Path) -> dict:
             if len(members) > MAX_ENTRIES or sum(item.file_size for item in members) > MAX_UNCOMPRESSED:
                 raise ValueError("Official source archive exceeds the bounded extraction limit")
             names = {item.filename.replace("\\", "/") for item in members}
-            if not set(REQUIRED) <= names:
+            if not set(REQUIRED) <= names or not names.intersection(UNIT_SOURCES):
                 raise ValueError("WARNO source archive lacks required ModGen catalogs")
             temporary.mkdir()
             count = 0

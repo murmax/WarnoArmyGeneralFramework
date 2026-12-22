@@ -103,8 +103,25 @@ class ResourceSet:
     def read(self, path):
         return self.require(path).read()
 
+    def scenario_path(self, scenario, name):
+        """Keep archive paths intact. Never fall back to another revision."""
+        modern = f'NDF/Scenarios/{scenario}/{name}.txn'
+        if modern.casefold() in self._entries:
+            return self.require(modern).path
+        return self.require(f'NDF/Scenarios/{name}/{scenario}.ndfbin').path
+
     def __len__(self):
         return len(self._entries)
+
+
+class TransactionSet(ResourceSet):
+    def require(self, path):
+        # Older editor clients still request the logical Glad cluster names.
+        if path.casefold().endswith('.ndfbin'):
+            path = path[:-7] + '.txn'
+            if path.casefold() == 'ndf/gfx/constantes.txn':
+                path = 'NDF/Scenario/GFX/Constantes.txn'
+        return super().require(path)
 
 
 class GameResources:
@@ -122,9 +139,10 @@ class GameResources:
         self._sets = {}
 
     def campaigns(self):
-        return tuple(sorted({path.name.removesuffix('_Definition.dat')
+        return tuple(sorted({path.name.rsplit('_', 1)[0]
                              for paths in self._files.values() for path in paths
-                             if path.name.startswith('CampagneStrat_') and path.name.endswith('_Definition.dat')
+                             if path.name.startswith('CampagneStrat_')
+                             and path.name.endswith(('_Definition.dat', '_Assets.dat'))
                              and path.parent.name == 'Scenarios'}))
 
     def scenario(self, identifier, kind):
@@ -134,8 +152,23 @@ class GameResources:
         if key not in self._sets:
             paths = [path for path in self._files.get((identifier + '_' + kind + '.dat').casefold(), [])
                      if path.parent.name == 'Scenarios']
-            self._sets[key] = (ResourceSet.latest(paths, self.data_root) if kind == 'Definition'
-                               else ResourceSet.layers(paths, self.data_root))
+            if kind == 'GameData':
+                paths.extend(p for p in self._files.get((identifier + '_ScenariosData.dat').casefold(), [])
+                             if p.parent.name == 'Scenarios')
+            if kind == 'Definition':
+                # 217301 places the full scenario definition in the Assets pack.
+                assets = self._files.get((identifier + '_Assets.dat').casefold(), [])
+                candidates = [p for p in assets if p.parent.name == 'Scenarios'
+                              and _revision(p, self.data_root)[0] >= 217301]
+                definition = ResourceSet.latest(paths + candidates, self.data_root)
+                if candidates:
+                    prefix = f'NDF/Scenarios/{identifier}/'.casefold()
+                    definition = ResourceSet(e for e in definition.entries
+                                             if e.path.casefold().startswith(prefix))
+                    definition.scenario_path(identifier, 'ScenarioInfo')
+                self._sets[key] = definition
+            else:
+                self._sets[key] = ResourceSet.layers(paths, self.data_root)
         return self._sets[key]
 
     def map(self, identifier, kind):
@@ -155,8 +188,18 @@ class GameResources:
             else:
                 paths = [path for path in self._files.get((identifier + '_' + kind + '.dat').casefold(), [])
                          if path.parent.name == 'Maps']
-                self._sets[key] = (ResourceSet.latest(paths, self.data_root) if kind == 'Definition'
-                                   else ResourceSet.layers(paths, self.data_root))
+                if kind == 'Definition':
+                    assets = self._files.get((identifier + '_Assets.dat').casefold(), [])
+                    merged = [p for p in assets if p.parent.name == 'Maps'
+                              and _revision(p, self.data_root)[0] >= 217301]
+                    definition = ResourceSet.latest(paths + merged, self.data_root)
+                    if merged:
+                        prefix = f'NDF/Maps/{identifier}/'
+                        definition = ResourceSet(e for e in definition.entries if e.path.startswith(prefix))
+                        definition.require(prefix + 'MapDefinition.txn')
+                    self._sets[key] = definition
+                else:
+                    self._sets[key] = ResourceSet.layers(paths, self.data_root)
         return self._sets[key]
 
     def shared(self):
@@ -170,7 +213,11 @@ class GameResources:
     def definitions(self):
         key = ('definitions',)
         if key not in self._sets:
-            self._sets[key] = ResourceSet.latest(self._files.get('glad.dat', []), self.data_root)
+            transactions = self._files.get('transactions.dat', [])
+            if transactions:
+                self._sets[key] = TransactionSet.latest(transactions, self.data_root)
+            else:
+                self._sets[key] = ResourceSet.latest(self._files.get('glad.dat', []), self.data_root)
         return self._sets[key]
 
     def decor_sets(self):

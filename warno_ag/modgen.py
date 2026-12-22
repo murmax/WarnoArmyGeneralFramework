@@ -16,6 +16,7 @@ import uuid
 from functools import lru_cache
 from pathlib import Path
 
+from .game_paths import tactical_units, template_root
 from .ndfsource import export_block
 from .storage import sha256
 
@@ -26,7 +27,7 @@ MAX_UI_TEXT_UNITS = 30
 
 @lru_cache(maxsize=1)
 def strategic_pack_signatures():
-    source = Path(__file__).resolve().parents[1] / 'artifacts/modgen-201602-template/GameData/Generated/Gameplay/Decks/StrategicPacks.ndf'
+    source = template_root() / 'GameData/Generated/Gameplay/Decks/StrategicPacks.ndf'
     text = _read(source)
     result = {}
     for match in re.finditer(r'(?m)^(Descriptor_StrategicPack_\w+) is DeckPackDescriptor\s*\(\s*([^)]*)\)', text):
@@ -44,8 +45,7 @@ def strategic_pack_signatures():
 
 @lru_cache(maxsize=1)
 def _tactical_unit_source():
-    return _read(Path(__file__).resolve().parents[1] /
-                 'artifacts/modgen-201602-template/GameData/Generated/Gameplay/Gfx/UniteDescriptor.ndf')
+    return _read(tactical_units())
 
 
 @lru_cache(maxsize=512)
@@ -442,7 +442,10 @@ def prepare_modgen_project(template_root, project_root, campaign_source=None, pr
             raise ValueError('Both campaign source and map profile are required')
         from .authoring import compile_campaign
         compiled_campaign, _ = compile_campaign(campaign_source, profile)
-        _ensure_authored_scenario_localisation(project_root)
+        from .campaign_identity import campaign_identity, LEGACY_SCENARIO
+        current = (project_root / 'GameData/Generated/Gameplay/TacticalUnits.ndf').is_file()
+        scenario = campaign_identity(compiled_campaign)['scenario'] if current else LEGACY_SCENARIO
+        _ensure_authored_scenario_localisation(project_root, scenario)
     # A campaign-aware project is authored from its public definition.  Do
     # not silently merge the RedLine prototype catalogue into it: that makes
     # the generated decks, ghosts and localisation depend on unrelated legacy
@@ -480,6 +483,8 @@ def prepare_modgen_project(template_root, project_root, campaign_source=None, pr
             generated.append(tmp/'StrategicPacks.ndf')
         for source,relative in zip(generated,targets): os.replace(source,project_root/relative)
     after={str(x).replace('\\','/'):sha256((project_root/x).read_bytes()) for x in targets}
+    from .reserve_aa import restore_reserve_aa
+    reports['reserve_aa_restored'] = restore_reserve_aa(project_root, custom_packs)
     from .division_emblems import stage_emblems
     emblems = stage_emblems(campaign_source, project_root) if campaign_source is not None else {'count': 0, 'tokens': []}
     from .cinematic_layout import stage_cinematic_layout
@@ -494,10 +499,9 @@ def prepare_modgen_project(template_root, project_root, campaign_source=None, pr
             **reports}
 
 
-def _ensure_authored_scenario_localisation(project_root):
+def _ensure_authored_scenario_localisation(project_root, scenario='CampagneStrat_RedLine1989'):
     """Register the three authored scenario bootstrap dictionaries in a fresh ModGen project."""
     project_root = Path(project_root).resolve()
-    scenario = 'CampagneStrat_RedLine1989'
     folder = project_root / 'GameData/Localisation' / scenario
     sources = {
         'TROPHIES.csv': ('RL_TROPHY', 'Red Line registration'),

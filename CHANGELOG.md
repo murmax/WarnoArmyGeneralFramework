@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.2 — WARNO 217301 compatibility
+
+- Build maps and register campaigns with the current WARNO tools. Package scenario transactions, their debug files, changed sources and all eight dictionary variants.
+- Fix archive lookup, campaign map markers, silent briefings and tactical battle region selection. Restore the Soviet reserve ZU-23-2 used by Kacha with the current towed weapon as its base.
+- Keep Kacha V20 campaign data and balance settings unchanged. Start a new campaign. Saves from earlier builds are not migrated.
+- Tested in single player on 217301 with both sides, tactical battles, air support, turn transitions and save loading. Multiplayer remains unverified.
+
 ## 1.1.1 — north-up geographic generation
 
 - Removed the erroneous north/south reflection from OSM surfaces, GeoTIFF heightmaps and generated terrain-cell rows. New imports retain northwest origin; no author-side transposition is required.
