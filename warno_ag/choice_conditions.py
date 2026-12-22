@@ -30,7 +30,8 @@ def validate_requirements(value, where):
 def bind_requirements(production, events):
     lookup = {event['id']: event for event in events}
     consumers = {}
-    for row in [*production['groups'], *events]:
+    advances = [g['ai_advance'] for g in production['groups'] if 'ai_advance' in g]
+    for row in [*production['groups'], *events, *advances]:
         requirements = row.get('when', row.get('trigger', {}).get('when', []))
         for requirement in requirements:
             source = lookup.get(requirement['event'])
@@ -40,7 +41,8 @@ def bind_requirements(production, events):
             # used to register already-overdue reinforcements or notifications.
             source_turn = source['trigger'].get('turn')
             consumer_turn = row.get('turn', row.get('trigger', {}).get('turn'))
-            if source_turn is None or consumer_turn is None or source_turn > consumer_turn:
+            if (source_turn is None or consumer_turn is None or source_turn > consumer_turn
+                    or (any(row is advance for advance in advances) and source_turn == consumer_turn)):
                 raise ValueError('Decision condition needs a preceding dated decision')
             consumers.setdefault(requirement['event'], set()).add(requirement['choice'])
     # Decision cycles would strand native WaitCondition sequences forever.

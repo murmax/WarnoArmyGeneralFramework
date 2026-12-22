@@ -35,6 +35,13 @@ translations:
     Komandnoe zveno: Command Flight
     Landing Security Battalion: Landing Security Battalion
   fr:
+    "Konkurs ATGM": "Missiles Konkurs"
+    "Naval engineers": "Génie naval"
+    "Vasilek mortars": "Mortiers Vassilek"
+    "Naval base scouts": "Éclaireurs de la base"
+    "No tanks. AI 157th arrives from turn 4.": "Sans chars. La 157e de l’IA arrive dès le tour 4."
+    "The road from Simferopol is open. Expect elements of the 157th near Bakhchysarai.": "La route de Simferopol reste ouverte. Attendez-vous à croiser la 157e près de Bakhtchissaraï."
+    "We hold Simferopol. No further echelons of the 157th will reach Sevastopol. Watch for units already in the field.": "Nous tenons Simferopol. La 157e ne pourra plus envoyer de renforts à Sébastopol. Attention aux unités déjà déployées."
     Landing Carrier Group: Groupe aéronaval du débarquement
     Odessa MD Airbase: Base aérienne du district d'Odessa
     Company Command: Commandement de compagnie
@@ -667,8 +674,7 @@ translations:
       defeats the landing.
 
 
-      Belbek opens the northern approach; Balaklava opens the southern route. Taking Simferopol before
-      turn nine begins prevents the Soviet 157th Division from deploying.
+      Belbek opens the northern approach; Balaklava opens the southern route. Cut off Simferopol before the 157th arrives on turn 9 (turn 4 against the AI on Harsh).
 
 
       Move quickly while you hold the advantage.'
@@ -676,8 +682,7 @@ translations:
       pont fait immédiatement échouer le débarquement.
 
 
-      Belbek ouvre l''approche nord ; Balaklava ouvre la route sud. Prendre Simferopol avant le début
-      du neuvième tour empêche le déploiement de la 157e division soviétique.
+      Belbek ouvre l''approche nord ; Balaklava ouvre la route sud. Prenez Simferopol avant l’arrivée de la 157e division au tour 9 (tour 4 contre l’IA en mode difficile).
 
 
       Avancez vite tant que l''avantage est de votre côté.'
@@ -981,8 +986,7 @@ translations:
       1–5. Losing Kacha does not end the campaign immediately: retake the beachhead before the deadline.
 
 
-      Belbek opens the northern approach; Balaklava opens the southern route. Taking Simferopol before
-      turn nine begins prevents the Soviet 157th Division from deploying.
+      Belbek opens the northern approach; Balaklava opens the southern route. Cut off Simferopol before the 157th arrives on turn 9 (turn 4 against the AI on Harsh).
 
 
       Move quickly while you hold the advantage.'
@@ -991,8 +995,7 @@ translations:
       de pont avant l’échéance.
 
 
-      Belbek ouvre l''approche nord ; Balaklava ouvre la route sud. Prendre Simferopol avant le début
-      du neuvième tour empêche le déploiement de la 157e division soviétique.
+      Belbek ouvre l''approche nord ; Balaklava ouvre la route sud. Prenez Simferopol avant l’arrivée de la 157e division au tour 9 (tour 4 contre l’IA en mode difficile).
 
 
       Avancez vite tant que l''avantage est de votre côté.'
@@ -1037,6 +1040,13 @@ translations:
     3 Special Forces Platoon: 3. section Spetsnaz
     4 Special Forces Platoon: 4. section Spetsnaz
   de:
+    "Konkurs ATGM": "PALR Konkurs"
+    "Naval engineers": "Marinepioniere"
+    "Vasilek mortars": "Wassiljok-Mörser"
+    "Naval base scouts": "Marineaufklärer"
+    "No tanks. AI 157th arrives from turn 4.": "Keine Panzer. Die 157. der KI kommt ab Zug 4."
+    "The road from Simferopol is open. Expect elements of the 157th near Bakhchysarai.": "Die Straße von Simferopol ist offen. Rechnen Sie bei Bachtschyssaraj mit Teilen der 157. Division."
+    "We hold Simferopol. No further echelons of the 157th will reach Sevastopol. Watch for units already in the field.": "Wir halten Simferopol. Die 157. kann keine weiteren Kräfte nach Sewastopol schicken. Achten Sie auf bereits eingesetzte Einheiten."
     Landing Carrier Group: Luftgruppe der Landungsflotte
     Odessa MD Airbase: Luftwaffenbasis des Militärbezirks Odessa
     Company Command: Kompanieführung
@@ -1671,8 +1681,7 @@ translations:
       defeats the landing.
 
 
-      Belbek opens the northern approach; Balaklava opens the southern route. Taking Simferopol before
-      turn nine begins prevents the Soviet 157th Division from deploying.
+      Belbek opens the northern approach; Balaklava opens the southern route. Cut off Simferopol before the 157th arrives on turn 9 (turn 4 against the AI on Harsh).
 
 
       Move quickly while you hold the advantage.'
@@ -1680,8 +1689,7 @@ translations:
       des Brückenkopfes bedeutet sofortiges Scheitern.
 
 
-      Belbek öffnet den nördlichen Zugang, Balaklawa den südlichen Weg. Die Eroberung Simferopols vor
-      Beginn der neunten Runde verhindert den Aufmarsch der sowjetischen 157. Division.
+      Belbek öffnet den nördlichen Zugang, Balaklawa den südlichen Weg. Nehmen Sie Simferopol vor Ankunft der 157. Division in Runde 9 ein (auf Schwer gegen die KI in Runde 4).
 
 
       Handeln Sie schnell, solange Sie im Vorteil sind.'
@@ -1984,8 +1992,7 @@ translations:
       1–5. Losing Kacha does not end the campaign immediately: retake the beachhead before the deadline.
 
 
-      Belbek opens the northern approach; Balaklava opens the southern route. Taking Simferopol before
-      turn nine begins prevents the Soviet 157th Division from deploying.
+      Belbek opens the northern approach; Balaklava opens the southern route. Cut off Simferopol before the 157th arrives on turn 9 (turn 4 against the AI on Harsh).
 
 
       Move quickly while you hold the advantage.'
@@ -1994,8 +2001,7 @@ translations:
       vor Ablauf der Frist zurück.
 
 
-      Belbek öffnet den nördlichen Zugang, Balaklawa den südlichen Weg. Die Eroberung Simferopols vor
-      Beginn der neunten Runde verhindert den Aufmarsch der sowjetischen 157. Division.
+      Belbek öffnet den nördlichen Zugang, Balaklawa den südlichen Weg. Nehmen Sie Simferopol vor Ankunft der 157. Division in Runde 9 ein (auf Schwer gegen die KI in Runde 4).
 
 
       Handeln Sie schnell, solange Sie im Vorteil sind.'
@@ -2040,6 +2046,13 @@ translations:
     3 Special Forces Platoon: 3. Spezialkräftezug
     4 Special Forces Platoon: 4. Spezialkräftezug
   es:
+    "Konkurs ATGM": "Misiles Konkurs"
+    "Naval engineers": "Zapadores navales"
+    "Vasilek mortars": "Morteros Vasilek"
+    "Naval base scouts": "Exploradores navales"
+    "No tanks. AI 157th arrives from turn 4.": "Sin tanques. La 157.ª de la IA llega desde el turno 4."
+    "The road from Simferopol is open. Expect elements of the 157th near Bakhchysarai.": "La carretera de Simferópol está abierta. Esperamos unidades de la 157.ª cerca de Bajchisarái."
+    "We hold Simferopol. No further echelons of the 157th will reach Sevastopol. Watch for units already in the field.": "Controlamos Simferópol. La 157.ª ya no podrá enviar refuerzos a Sebastopol. Cuidado con las unidades ya desplegadas."
     Landing Carrier Group: Grupo aeronaval de desembarco
     Odessa MD Airbase: Base aérea del distrito de Odesa
     Company Command: Mando de compañía
@@ -2671,8 +2684,7 @@ translations:
       defeats the landing.
 
 
-      Belbek opens the northern approach; Balaklava opens the southern route. Taking Simferopol before
-      turn nine begins prevents the Soviet 157th Division from deploying.
+      Belbek opens the northern approach; Balaklava opens the southern route. Cut off Simferopol before the 157th arrives on turn 9 (turn 4 against the AI on Harsh).
 
 
       Move quickly while you hold the advantage.'
@@ -2680,8 +2692,7 @@ translations:
       de playa derrota inmediatamente al desembarco.
 
 
-      Belbek abre el acceso norte; Balaklava, la ruta sur. Tomar Simferópol antes del noveno turno impide
-      desplegar a la 157.ª División soviética.
+      Belbek abre el acceso norte; Balaklava, la ruta sur. Tome Simferópol antes de que llegue la 157.ª División en el turno 9 (turno 4 contra la IA en difícil).
 
 
       Avance con rapidez mientras tenga la ventaja.'
@@ -2984,8 +2995,7 @@ translations:
       1–5. Losing Kacha does not end the campaign immediately: retake the beachhead before the deadline.
 
 
-      Belbek opens the northern approach; Balaklava opens the southern route. Taking Simferopol before
-      turn nine begins prevents the Soviet 157th Division from deploying.
+      Belbek opens the northern approach; Balaklava opens the southern route. Cut off Simferopol before the 157th arrives on turn 9 (turn 4 against the AI on Harsh).
 
 
       Move quickly while you hold the advantage.'
@@ -2994,8 +3004,7 @@ translations:
       de playa antes del plazo.
 
 
-      Belbek abre el acceso norte; Balaklava, la ruta sur. Tomar Simferópol antes del noveno turno impide
-      desplegar a la 157.ª División soviética.
+      Belbek abre el acceso norte; Balaklava, la ruta sur. Tome Simferópol antes de que llegue la 157.ª División en el turno 9 (turno 4 contra la IA en difícil).
 
 
       Avance con rapidez mientras tenga la ventaja.'
@@ -3040,6 +3049,13 @@ translations:
     3 Special Forces Platoon: 3. pelotón especial
     4 Special Forces Platoon: 4. pelotón especial
   pl:
+    "Konkurs ATGM": "PPK Konkurs"
+    "Naval engineers": "Saperzy marynarki"
+    "Vasilek mortars": "Moździerze Wasilok"
+    "Naval base scouts": "Zwiad bazy morskiej"
+    "No tanks. AI 157th arrives from turn 4.": "Bez czołgów. 157. dywizja SI od tury 4."
+    "The road from Simferopol is open. Expect elements of the 157th near Bakhchysarai.": "Droga z Symferopola jest otwarta. Pod Bakczysarajem spodziewaj się oddziałów 157. dywizji."
+    "We hold Simferopol. No further echelons of the 157th will reach Sevastopol. Watch for units already in the field.": "Symferopol jest nasz. Kolejne rzuty 157. dywizji nie dotrą do Sewastopola. Uważaj na oddziały już w polu."
     Landing Carrier Group: Grupa lotnicza desantu
     Odessa MD Airbase: Baza lotnicza Odeskiego OW
     Company Command: Dowództwo kompanii
@@ -3666,8 +3682,7 @@ translations:
       defeats the landing.
 
 
-      Belbek opens the northern approach; Balaklava opens the southern route. Taking Simferopol before
-      turn nine begins prevents the Soviet 157th Division from deploying.
+      Belbek opens the northern approach; Balaklava opens the southern route. Cut off Simferopol before the 157th arrives on turn 9 (turn 4 against the AI on Harsh).
 
 
       Move quickly while you hold the advantage.'
@@ -3675,8 +3690,7 @@ translations:
       oznacza porażkę desantu.
 
 
-      Belbek otwiera północne podejście, a Bałakława południową drogę. Zajęcie Symferopola przed dziewiątą
-      turą uniemożliwia rozwinięcie radzieckiej 157. Dywizji.
+      Belbek otwiera północne podejście, a Bałakława południową drogę. Zajmij Symferopol przed nadejściem 157. Dywizji w turze 9 (w turze 4 na wysokim poziomie trudności przeciw SI).
 
 
       Działaj szybko, dopóki masz przewagę.'
@@ -3970,8 +3984,7 @@ translations:
       1–5. Losing Kacha does not end the campaign immediately: retake the beachhead before the deadline.
 
 
-      Belbek opens the northern approach; Balaklava opens the southern route. Taking Simferopol before
-      turn nine begins prevents the Soviet 157th Division from deploying.
+      Belbek opens the northern approach; Balaklava opens the southern route. Cut off Simferopol before the 157th arrives on turn 9 (turn 4 against the AI on Harsh).
 
 
       Move quickly while you hold the advantage.'
@@ -3979,8 +3992,7 @@ translations:
       turach 1–5. Utrata Kaczy nie kończy kampanii natychmiast: odbij przyczółek przed upływem terminu.
 
 
-      Belbek otwiera północne podejście, a Bałakława południową drogę. Zajęcie Symferopola przed dziewiątą
-      turą uniemożliwia rozwinięcie radzieckiej 157. Dywizji.
+      Belbek otwiera północne podejście, a Bałakława południową drogę. Zajmij Symferopol przed nadejściem 157. Dywizji w turze 9 (w turze 4 na wysokim poziomie trudności przeciw SI).
 
 
       Działaj szybko, dopóki masz przewagę.'
@@ -4025,6 +4037,13 @@ translations:
     3 Special Forces Platoon: 3. pluton specnazu
     4 Special Forces Platoon: 4. pluton specnazu
   zh:
+    "Konkurs ATGM": "竞赛反坦克导弹"
+    "Naval engineers": "海军工兵"
+    "Vasilek mortars": "矢车菊迫击炮"
+    "Naval base scouts": "海军基地侦察兵"
+    "No tanks. AI 157th arrives from turn 4.": "无坦克。电脑指挥的第157师从第4回合起抵达。"
+    "The road from Simferopol is open. Expect elements of the 157th near Bakhchysarai.": "辛菲罗波尔的道路仍然畅通。预计第157师部分部队将在巴赫奇萨赖附近出现。"
+    "We hold Simferopol. No further echelons of the 157th will reach Sevastopol. Watch for units already in the field.": "我们已控制辛菲罗波尔。第157师的后续梯队无法抵达塞瓦斯托波尔。注意已部署的部队。"
     Landing Carrier Group: 登陆舰队航空群
     Odessa MD Airbase: 敖德萨军区航空基地
     Company Command: 连指挥组
@@ -4608,15 +4627,14 @@ translations:
       defeats the landing.
 
 
-      Belbek opens the northern approach; Balaklava opens the southern route. Taking Simferopol before
-      turn nine begins prevents the Soviet 157th Division from deploying.
+      Belbek opens the northern approach; Balaklava opens the southern route. Cut off Simferopol before the 157th arrives on turn 9 (turn 4 against the AI on Harsh).
 
 
       Move quickly while you hold the advantage.'
     : '在20回合行动时限结束前攻占塞瓦斯托波尔。守住卡恰：失去登陆场将立即导致行动失败。
 
 
-      别尔别克通向北部入口，巴拉克拉瓦打开南部道路。在第9回合开始前攻占辛菲罗波尔，可以阻止苏军第157师展开。
+      别尔别克通向北部入口，巴拉克拉瓦打开南部道路。在第157师于第9回合抵达前夺取辛菲罗波尔（困难模式对战AI时为第4回合）。
 
 
       趁优势仍在我军手中，迅速行动。'
@@ -4879,15 +4897,14 @@ translations:
       1–5. Losing Kacha does not end the campaign immediately: retake the beachhead before the deadline.
 
 
-      Belbek opens the northern approach; Balaklava opens the southern route. Taking Simferopol before
-      turn nine begins prevents the Soviet 157th Division from deploying.
+      Belbek opens the northern approach; Balaklava opens the southern route. Cut off Simferopol before the 157th arrives on turn 9 (turn 4 against the AI on Harsh).
 
 
       Move quickly while you hold the advantage.'
     : '在第20回合开始前夺取塞瓦斯托波尔。登陆场警卫营在第1至第5回合不能移动。失去卡恰不会立即结束战役：请在期限前夺回登陆场。
 
 
-      别尔别克通向北部入口，巴拉克拉瓦打开南部道路。在第9回合开始前攻占辛菲罗波尔，可以阻止苏军第157师展开。
+      别尔别克通向北部入口，巴拉克拉瓦打开南部道路。在第157师于第9回合抵达前夺取辛菲罗波尔（困难模式对战AI时为第4回合）。
 
 
       趁优势仍在我军手中，迅速行动。'

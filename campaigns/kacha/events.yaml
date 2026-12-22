@@ -76,8 +76,8 @@ events:
         ru: Суровый
         en: Harsh
       text:
-        ru: Для опытных командиров.
-        en: For experienced commanders.
+        ru: Без танков. 157-я мсд ИИ прибывает с 4-го хода.
+        en: No tanks. AI 157th arrives from turn 4.
 - id: nato_seal_choice
   side: nato
   trigger:
@@ -310,10 +310,8 @@ events:
     ru: Развёртывание сорвано
     en: Deployment Prevented
   text:
-    ru: Симферополь взят до развёртывания 157-й мсд. Вы вовремя перехватили её узел
-      снабжения и выгрузки; дивизия не успеет на помощь Севастополю.
-    en: Simferopol was seized before the 157th could deploy. You intercepted its unloading
-      and supply hub in time; the division will not reach Sevastopol.
+    ru: Симферополь у нас. Новые эшелоны 157-й мсд уже не успеют к Севастополю. Остерегайтесь частей, которые успели разгрузиться.
+    en: We hold Simferopol. No further echelons of the 157th will reach Sevastopol. Watch for units already in the field.
   image: front_aircraft
   layout: text
   choices: []
@@ -327,10 +325,8 @@ events:
     ru: 157-я дивизия развёртывается
     en: 157th Division Deploys
   text:
-    ru: Симферополь не удалось захватить вовремя. Советские полковые группы начали
-      развёртывание; ожидайте усиления обороны и контрударов на дороге через Бахчисарай.
-    en: Simferopol was not captured in time. Soviet regimental groups have begun deploying;
-      expect stronger defenses and counterattacks along the Bakhchysarai road.
+    ru: Дорога из Симферополя открыта. Ждите части 157-й мсд на подступах к Бахчисараю.
+    en: The road from Simferopol is open. Expect elements of the 157th near Bakhchysarai.
   image: front_aircraft
   layout: text
   choices: []

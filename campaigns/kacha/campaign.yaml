@@ -27,7 +27,47 @@ ai_policy:
   attack_radius: 2120
   cooperate: true
   refresh_each_turn: true
+  native_strategies:
+    nato: attacker
+    pact: defender
+  retain_route_progress: true
+  aggressive_until:
+    nato: 20
+    pact: 20
+  defensive_radius_gru:
+    pact: 530
+  # Priority ordered, re-evaluated at the start of each AI turn.
+  interceptions:
+    sov_113:
+    - {zone: sevastopol_rear, radius_gru: 720, target: sevastopol_rear}
+    - {zone: inkerman, radius_gru: 820, target: inkerman}
+    - {zone: balaklava, radius_gru: 890, target: balaklava}
+    sov_882:
+    - {zone: bakh_screen, radius_gru: 1100, target: bakh_screen}
+    - {zone: sevastopol_east, radius_gru: 980, target: sevastopol_east}
+    sov_881:
+    - {zone: belbek, radius_gru: 720, target: belbek}
   phase_orders:
+    usmc_artillery:
+    - from_turn: 5
+      type: support
+      target: belbek
+    usmc_artillery_2:
+    - from_turn: 7
+      type: support
+      target: inkerman
+    usmc_aa:
+    - from_turn: 6
+      type: support
+      target: kacha_crossroads
+    usmc_aa_hard_pact:
+    - from_turn: 6
+      type: support
+      target: kacha_crossroads
+    usmc_aa_hard_nato:
+    - from_turn: 6
+      type: support
+      target: kacha_crossroads
     sov_882:
     - from_turn: 11
       type: counterattack
@@ -57,7 +97,8 @@ ai_policy:
   recapture_if_lost:
     nato: kacha_beach
   cooperate_by_side:
-    nato: false
+    nato: true
+    pact: true
 victory:
   nato_capture: sevastopol
   pact_capture: kacha_beach

@@ -15,7 +15,7 @@ def ensure_aa_schema(raw):
                         ('TGDDescriptorSetVariableIntegerFromUnitGroup',['Group','Variable']),
                         ('TGDDescriptorStrategicMoveAndAttack',['OrderCancelable','StartBattleDescriptorType']),('TGDDescriptorStrategicDefend',['OrderCancelable','StartBattleDescriptorType']),
                         ('TGDDescriptorAddDetectedUnitsToUnitGroup',['Detector','Group']),
-                        ('TGDConditionDetectUnitDansDetecteur',['Detecteur','Contrainte']),
+                        ('TGDConditionDetectUnitDansDetecteur',['Detecteur','Contrainte','ComparaisonNbUnits']),
                         ('TGDContrainteOnUnitAllContrainte',['ContrainteList']),
                         ('TGDContrainteOnUnitTag',['Tag']),('TGDContrainteOnUnitTeam',['Camp'])]:
         if name not in editor.graph['classes']:editor.graph['classes'].append(name)
@@ -26,7 +26,7 @@ def ensure_aa_schema(raw):
 
 
 def scheduled_missions(group,order,side,members,compiled,*,add,prop,ref,boolean,
-                       integer,uint,listref,turn_condition,wait_then,owner,tags,protect):
+                       integer,uint,listref,turn_condition,wait_then,owner,tags,protect,detectors):
     phases=compiled['campaign']['ai_policy'].get('phase_orders',{})
     changes=next((phases[x] for x in members if x in phases),[])
     aa=any(row['id'] in members and row.get('oob',{}).get('strategic',{}).get('support',{}).get('kind')=='air_defence'
@@ -57,6 +57,11 @@ def scheduled_missions(group,order,side,members,compiled,*,add,prop,ref,boolean,
             from .ai_distances import mission_radii
             attack_radius,waypoint_radius=mission_radii(compiled,defensive=defensive,
                 target=target,final_target=plan['target'],support=plan['type'] in {'support','reserve','air_support'})
+            if defensive:
+                radius = compiled['campaign']['ai_policy'].get('defensive_radius_gru', {}).get(side)
+                if radius is not None:
+                    attack_radius = radius
+                    waypoint_radius = min(waypoint_radius, radius)
             remaining=route[route.index(target):] if continuous and not defensive else [target]
             properties=[prop(cls,'Blocking',boolean(False)),prop(cls,'Group',ref(group,'TGDVariableUnitGroup')),
                 prop(cls,'ExecuteOnlyOnIAActivated',boolean(False)),prop(cls,'OrderCancelable',boolean(True)),
@@ -100,12 +105,48 @@ def scheduled_missions(group,order,side,members,compiled,*,add,prop,ref,boolean,
                 prop('TGDDescriptorSequential','SubActions',listref([ref(selected,kind),ref(deploy,'TGDDescriptorLaunchFortifyAntiAir')])),
                 prop('TGDDescriptorSequential','NbExecutions',uint(1))]);kind='TGDDescriptorSequential'
         return selected,kind
+    # Cuba's circular detectors compare the opposing camp count against one.
+    # Share predicates, never latch the outcome: an evacuated sector releases the reserve.
+    responses = []
+    rules = compiled['campaign']['ai_policy'].get('interceptions', {})
+    for member in sorted(members):
+        for rule in rules.get(member, []):
+            zone = detectors['AGFW_Intercept_' + member + '_' + rule['zone']]
+            team = add('TGDContrainteOnUnitTeam', [
+                prop('TGDContrainteOnUnitTeam', 'Camp', ref(284 if side == 'pact' else 283, 'TGDVariableCamp'))])
+            threshold = add('TGDVariableInteger', [prop('TGDVariableInteger', 'Value', integer(1))])
+            cmp = add('TGDOperatorIntegerCompare', [
+                prop('TGDOperatorIntegerCompare', 'Variable', ref(threshold, 'TGDVariableInteger')),
+                prop('TGDOperatorIntegerCompare', 'OperatorType', integer(2))])
+            cls = 'TGDConditionDetectUnitDansDetecteur'
+            condition = add(cls, [
+                prop(cls, 'ComparaisonNbUnits', ref(cmp, 'TGDOperatorIntegerCompare')),
+                prop(cls, 'Detecteur', ref(zone, 'TGDTagDetecteur')),
+                prop(cls, 'Contrainte', ref(team, 'TGDContrainteOnUnitTeam'))])
+            responses.append((condition, rule['target']))
     branches=[]
     for turn in range(order.get('start_turn',1),compiled['campaign']['turns']+1):
         plan=order
         for phase in changes:
             if phase['from_turn']<=turn:plan=phase
         action,kind=one(plan,turn)
+        # A forward support phase is a relocation behind the line. Never
+        # send artillery into a hostile waypoint merely because a date passed.
+        if plan is not order and plan['type'] == order['type'] == 'support':
+            fallback, fallback_kind = one(order, turn)
+            action = add('TGDDescriptorIfThenElse', [
+                prop('TGDDescriptorIfThenElse', 'Condition',
+                     ref(owner(plan['target'], side), 'TGDConditionPositionInInfluenceMap')),
+                prop('TGDDescriptorIfThenElse', 'EffetIfTrue', ref(action, kind)),
+                prop('TGDDescriptorIfThenElse', 'EffetIfFalse', ref(fallback, fallback_kind))])
+            kind = 'TGDDescriptorIfThenElse'
+        for condition, target in reversed(responses):
+            intercept, intercept_kind = one({'type': 'counterattack', 'target': target}, turn)
+            action = add('TGDDescriptorIfThenElse', [
+                prop('TGDDescriptorIfThenElse', 'Condition', ref(condition, 'TGDConditionDetectUnitDansDetecteur')),
+                prop('TGDDescriptorIfThenElse', 'EffetIfTrue', ref(intercept, intercept_kind)),
+                prop('TGDDescriptorIfThenElse', 'EffetIfFalse', ref(action, kind))])
+            kind = 'TGDDescriptorIfThenElse'
         recapture = compiled['campaign']['ai_policy'].get('recapture_if_lost', {}).get(side)
         if recapture:
             recovery, recovery_kind = one({'type': 'counterattack', 'target': recapture,

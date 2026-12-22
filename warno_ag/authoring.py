@@ -713,7 +713,7 @@ def compile_campaign(source, profile_path, destination=None):
     order_by_unit = {}
     for number, row in enumerate(orders):
         where = f"ai.order[{number}]"
-        _exact(row, {"unit", "type", "target", "start_turn"}, where, optional={"route"})
+        _exact(row, {"unit", "type", "target", "start_turn"}, where, optional={"route", "task_force"})
         if row["unit"] in order_by_unit:
             raise ValueError(f"Conflicting AI orders for {row['unit']}")
         if row["type"] not in AI_ORDERS:
@@ -735,6 +735,17 @@ def compile_campaign(source, profile_path, destination=None):
         extra = sorted(set(order_by_unit) - initial_ids)
         raise ValueError(f"Every initial battalion needs exactly one AI order; missing={missing}, extra={extra}")
 
+    task_forces = {}
+    for dep in resolved_deployments:
+        order = order_by_unit[dep['id']]
+        if 'task_force' not in order:
+            continue
+        name = order['task_force']
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError('AI task force needs a name')
+        signature = (dep['side'], order['type'], order['start_turn'], tuple(order.get('route', [order['target']])))
+        if task_forces.setdefault(name, signature) != signature:
+            raise ValueError('AI task force members require the same coalition, turn and route')
     runtime_slots = iter(copy.deepcopy(profile["slots"]["runtime_positions"]))
     resolved_runtime_positions = []
 
@@ -1043,7 +1054,7 @@ def compile_campaign(source, profile_path, destination=None):
     if 'ai_policy' in campaign:
         policy = campaign['ai_policy']
         from .ai_distances import FIELDS as distance_fields
-        _exact(policy, {'attack_radius', 'cooperate'}, 'campaign.ai_policy',optional={'refresh_each_turn','phase_orders','continuous_route','retain_route_progress','aggressive_until','transit_waypoints','native_controller_sides','scripted_exceptions','native_strategies','recapture_if_lost','cooperate_by_side'}|distance_fields)
+        _exact(policy, {'attack_radius', 'cooperate'}, 'campaign.ai_policy',optional={'refresh_each_turn','phase_orders','defensive_radius_gru','interceptions','continuous_route','retain_route_progress','aggressive_until','transit_waypoints','native_controller_sides','scripted_exceptions','native_strategies','recapture_if_lost','cooperate_by_side'}|distance_fields)
         if type(policy['attack_radius']) is not int or not 530 <= policy['attack_radius'] <= 2120 or type(policy['cooperate']) is not bool:
             raise ValueError('Invalid campaign AI attack policy')
         cooperation = policy.get('cooperate_by_side', {})
@@ -1086,6 +1097,27 @@ def compile_campaign(source, profile_path, destination=None):
                 or type(turn) is not int or not 1<=turn<=campaign['turns'] for side,turn in aggression.items())
                 or aggression and not policy.get('refresh_each_turn')):
             raise ValueError('AI aggressive_until needs side-specific dated refresh plans')
+        local_radius = policy.get('defensive_radius_gru', {})
+        if (not isinstance(local_radius, dict) or any(
+                side not in SIDES or type(radius) is not int or not 1 <= radius <= policy['attack_radius']
+                for side, radius in local_radius.items()) or local_radius and (
+                    not policy.get('refresh_each_turn') or 'attack_radius_cells' in policy)):
+            raise ValueError('Defensive radii need refreshed GRU missions and a valid side')
+        responses = policy.get('interceptions', {})
+        if not isinstance(responses, dict) or (responses and not policy.get('refresh_each_turn')):
+            raise ValueError('Interceptions require refreshed scripted missions')
+        for unit, rules in responses.items():
+            if (unit not in battalion_by_id or not isinstance(rules, list) or not rules
+                    or battalion_by_id[unit]['side'] in policy.get('native_controller_sides', [])):
+                raise ValueError('Interception requires an authored scripted battalion')
+            seen = set()
+            for rule in rules:
+                _exact(rule, {'zone', 'radius_gru', 'target'}, 'AI interception')
+                if (rule['zone'] not in target_ids or rule['target'] not in target_ids
+                        or rule['zone'] in seen or type(rule['radius_gru']) is not int
+                        or not 1 <= rule['radius_gru'] <= 32768):
+                    raise ValueError('Invalid interception zone, target or radius')
+                seen.add(rule['zone'])
         phases=policy.get('phase_orders',{})
         recapture = policy.get('recapture_if_lost', {})
         if (not isinstance(recapture, dict)

@@ -43,6 +43,14 @@ def campaign_map_items(compiled):
                      'position': row['position'], 'guid': _guid('map-label', campaign_id, row['id']),
                      'token': row['token'], 'component': {'small': 'LabelVille_03',
                      'medium': 'LabelVille_02', 'large': 'LabelVille_01'}[row['size']]})
+    positions = {row['id']: row['position'] for row in
+                 compiled['map']['flags'] + compiled['map']['runtime_positions']}
+    for unit, rules in sorted(compiled['campaign'].get('ai_policy', {}).get('interceptions', {}).items()):
+        for rule in rules:
+            name = 'AGFW_Intercept_' + unit + '_' + rule['zone']
+            rows.append({'kind': 'detector', 'name': name,
+                         'guid': _guid('ai-detector', campaign_id, name),
+                         'position': positions[rule['zone']], 'radius_gru': rule['radius_gru']})
     strategic_map = compiled.get('adapter', {}).get('strategic_map')
     if compiled.get('aviation',{}).get('withdrawal_version') == 2:
         rows.append({'kind':'detector', 'name':'AGFW_AirWingTracking',

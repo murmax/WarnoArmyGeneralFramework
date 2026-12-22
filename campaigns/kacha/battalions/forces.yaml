@@ -2488,6 +2488,24 @@ battalions:
         name_text:
           ru: ЗУ-23-2
           en: ZU-23-2
+      - name: ПТРК «Конкурс»
+        units:
+        - type: cr_Atteam_Konkurs_Naval_SOV_0cf97e1ee4
+          count: 2
+        hq: false
+        id: p5
+        name_text:
+          ru: ПТРК «Конкурс»
+          en: Konkurs ATGM
+      - name: Сапёры флота
+        units:
+        - type: v19_990adddb1d9f1c
+          count: 3
+        hq: false
+        id: p6
+        name_text:
+          ru: Сапёры флота
+          en: Naval engineers
       hq: false
       id: c4
       name_text:
@@ -2711,6 +2729,33 @@ battalions:
         name_text:
           ru: ЗУ-23-2
           en: ZU-23-2
+      - name: Миномёты «Василёк»
+        units:
+        - type: cr_Mortier_2B9_Vasilek_Naval_SOV_217c3ab617
+          count: 2
+        hq: false
+        id: p5
+        name_text:
+          ru: Миномёты «Василёк»
+          en: Vasilek mortars
+      - name: Разведка ВМБ
+        units:
+        - type: v19_defb8cfe7c30a4
+          count: 2
+        hq: false
+        id: p6
+        name_text:
+          ru: Разведка ВМБ
+          en: Naval base scouts
+      - name: АГС-17
+        units:
+        - type: v8_c841b9910cb9
+          count: 2
+        hq: false
+        id: p7
+        name_text:
+          ru: АГС-17
+          en: AGS-17
       hq: false
       id: c4
       name_text:

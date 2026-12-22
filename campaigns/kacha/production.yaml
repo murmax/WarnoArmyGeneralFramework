@@ -473,6 +473,13 @@ groups:
   name:
     ru: '91-й мсп: первый эшелон'
     en: 91st MRR First Echelon
+  ai_advance:
+    turn: 4
+    when:
+    - event: nato_difficulty
+      choice: 1
+    - event: pact_difficulty
+      choice: 0
   turn: 9
   battalions:
   - sov_91_1
@@ -516,6 +523,13 @@ groups:
   name:
     ru: '520-й мсп: второй эшелон'
     en: 520th MRR Second Echelon
+  ai_advance:
+    turn: 6
+    when:
+    - event: nato_difficulty
+      choice: 1
+    - event: pact_difficulty
+      choice: 0
   turn: 10
   battalions:
   - sov_520_1
@@ -559,6 +573,13 @@ groups:
   name:
     ru: Штаб и части 157-й мсд
     en: 157th Divisional Troops
+  ai_advance:
+    turn: 7
+    when:
+    - event: nato_difficulty
+      choice: 1
+    - event: pact_difficulty
+      choice: 0
   turn: 11
   battalions:
   - sov_157_hq
@@ -586,6 +607,13 @@ groups:
   name:
     ru: '524-й мсп: сводный бат.'
     en: 524th Composite Battalion
+  ai_advance:
+    turn: 8
+    when:
+    - event: nato_difficulty
+      choice: 1
+    - event: pact_difficulty
+      choice: 0
   turn: 13
   battalions:
   - sov_524

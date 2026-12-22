@@ -64,7 +64,15 @@ def compile_production(document, campaign, battalions, bounds):
     used_battalions = set()
     used_divisions = set()
     for row in rows('groups', {'id', 'division', 'name', 'turn', 'battalions'},
-                    {'ai', 'member_ai', 'when'}):
+                    {'ai', 'member_ai', 'when', 'ai_advance'}):
+        if 'ai_advance' in row:
+            from .choice_conditions import validate_requirements
+            early = row['ai_advance']
+            _exact(early, {'turn', 'when'}, 'production.ai_advance')
+            if ('ai' not in row or 'when' in row or type(early['turn']) is not int
+                    or type(row['turn']) is not int or not 1 < early['turn'] < row['turn']):
+                raise ValueError('AI advance needs an earlier turn and an unconditional AI group')
+            validate_requirements(early['when'], 'production.ai_advance.when')
         if 'when' in row:
             from .choice_conditions import validate_requirements
             row['when'] = validate_requirements(row['when'], 'production.' + row['id'] + '.when')
@@ -201,7 +209,25 @@ def production_script_contract(graph, compiled, reachable):
             scheduled = actions(sequence)
             require(len(scheduled) == 2, 'AI production turn sequence differs')
             wait = target(scheduled[0], 'TGDDescriptorWaitCondition')
-            condition = target(field(wait, 'Condition'), 'TGDConditionAnd')
+            due = field(wait, 'Condition')
+            if early := group.get('ai_advance'):
+                from .choice_conditions import verify_condition
+                either = target(due, 'TGDConditionOr')
+                due, advanced = field(either, 'SousConditions')['items']
+                parts = target(advanced, 'TGDConditionAnd')
+                timing, choices = field(parts, 'SousConditions')['items']
+                verify_condition(graph, choices, early['when'])
+                turn, side = field(target(timing, 'TGDConditionAnd'), 'SousConditions')['items']
+                variable = target(turn, 'TGDConditionVariable')
+                op = target(field(variable, 'Operator'), 'TGDOperatorIntegerCompare')
+                require(field(variable, 'Variable')['object_id'] == 381
+                        and field(op, 'Value')['value'] == early['turn']
+                        and field(op, 'OperatorType', {'value': 0})['value'] == 0
+                        and field(target(side, 'TGDConditionStrategicIsPlayerTurn'), 'Camp')['object_id']
+                        == (284 if group['side'] == 'nato' else 283)
+                        and field(sequence, 'NbExecutions')['value'] == 1,
+                        'AI advance must fire once on the selected coalition turn')
+            condition = target(due, 'TGDConditionAnd')
             conditions = field(condition, 'SousConditions')['items']
             require(len(conditions) == 2, 'AI production turn condition differs')
             number = target(conditions[0], 'TGDConditionVariable')

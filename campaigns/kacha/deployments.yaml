@@ -98,8 +98,8 @@ deployments:
   battalion: sov_113
   side: pact
   position:
-  - 838500
-  - 979220
+  - 851500
+  - 992220
   fatigue: 0
   action_points: 10
   frozen_turns: 0
@@ -170,8 +170,8 @@ deployments:
   battalion: sov_60_pvo
   side: pact
   position:
-  - 851500.0
-  - 992220.0
+  - 838500.0
+  - 979220.0
   fatigue: 0
   action_points: 4
   frozen_turns: 0

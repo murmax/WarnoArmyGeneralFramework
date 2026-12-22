@@ -480,7 +480,10 @@ def _initial_operational_groups(compiled):
         order = order_by_unit[deployment["id"]]
         key = (deployment["side"], order["type"], tuple(order.get("route", [order["target"]])),
                order["start_turn"])
-        if compiled['adapter'].get('ai_mission_version',0)>=4:key+= (deployment['id'],)
+        if compiled['adapter'].get('ai_mission_version',0)>=4:
+            # Refreshed missions are private unless the campaign explicitly
+            # assigns a joint order. Keep the two namespaces disjoint.
+            key += (('force', order['task_force']) if 'task_force' in order else ('unit', deployment['id']))
         if key not in groups:
             groups[key] = {"side": deployment["side"],
                            "order": order, "deployments": []}
@@ -1430,6 +1433,9 @@ def authored_script_contract(raw, compiled):
         if ai_mission_version>=4:
             plans = [order] + [phase for member in group_members[group]
                               for phase in compiled['campaign']['ai_policy'].get('phase_orders',{}).get(member,[])]
+            plans.extend({'type': 'counterattack', 'target': rule['target']}
+                         for member in group_members[group]
+                         for rule in compiled['campaign']['ai_policy'].get('interceptions', {}).get(member, []))
             recapture = compiled['campaign']['ai_policy'].get('recapture_if_lost', {}).get(side)
             if recapture:
                 plans.append({'type': 'counterattack', 'target': recapture, 'route': [recapture]})
@@ -1860,7 +1866,9 @@ def compile_authored_script(raw, compiled):
             return scheduled_missions(group,order,side,members,compiled,add=add,prop=prop,ref=ref,
                 boolean=boolean,integer=integer,uint=uint,listref=listref,turn_condition=turn_condition,
                 wait_then=wait_then,owner=lambda target,camp: position_owner_condition(mission_tags[target],camp),
-                tags=mission_tags,protect=protect)
+                tags=mission_tags,protect=protect,
+                detectors={path.split('/')[-1]: oid for oid,path in graph['exports'].items()
+                           if '/CircularZones/AGFW_Intercept_' in path})
         def defend(target):
             class_name = "TGDDescriptorStrategicDefend"
             mission = add(class_name, [
@@ -2932,8 +2940,18 @@ def compile_authored_script(raw, compiled):
                     wait=add('TGDDescriptorWaitCondition',[prop('TGDDescriptorWaitCondition','Condition',ref(deadline_status(False),'TGDConditionVariable'))])
                     steps=_property(objects[sequence],'SubActions')
                     steps['items'].insert(0,ref(wait,'TGDDescriptorWaitCondition'));steps['length']=len(steps['items'])
-                timed = wait_then(sequence, "TGDDescriptorSequential",
-                                  turn_condition(group["turn"], group["side"]))
+                # One wait, one spawn. The ordinary date remains a fallback,
+                # never a second copy of an already deployed regiment.
+                due = turn_condition(group["turn"], group["side"])
+                if early := group.get("ai_advance"):
+                    accelerated = add("TGDConditionAnd", [
+                        prop("TGDConditionAnd", "SousConditions", listref([
+                            ref(turn_condition(early["turn"], group["side"]), "TGDConditionAnd"),
+                            ref(choice_condition(early["when"]), "TGDConditionAnd")]))])
+                    due = add("TGDConditionOr", [
+                        prop("TGDConditionOr", "SousConditions", listref([
+                            ref(due, "TGDConditionAnd"), ref(accelerated, "TGDConditionAnd")]))])
+                timed = wait_then(sequence, "TGDDescriptorSequential", due)
                 return gate_choices(timed, 'TGDDescriptorSequential', group.get('when', []))[0]
 
             side_branches = []

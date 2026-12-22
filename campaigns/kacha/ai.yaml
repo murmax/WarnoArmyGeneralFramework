@@ -59,25 +59,28 @@ orders:
   type: counterattack
   target: kacha_crossroads
   start_turn: 1
+  task_force: belbek_group
   route:
   - orlovka
   - kacha_crossroads
 - unit: dep_sov_888
-  type: hold
-  target: belbek
+  type: counterattack
+  target: kacha_crossroads
   start_turn: 1
+  task_force: belbek_group
   route:
-  - belbek
+  - orlovka
+  - kacha_crossroads
 - unit: dep_sov_113
   type: defend
-  target: sevastopol_north
+  target: sevastopol_rear
   start_turn: 1
+  task_force: sevastopol_reserve
 - unit: dep_sov_1613
-  type: support
-  target: sevastopol
+  type: defend
+  target: sevastopol_rear
   start_turn: 1
-  route:
-  - sevastopol
+  task_force: sevastopol_reserve
 - unit: dep_sov_1616
   type: support
   target: bakhchysarai
@@ -98,11 +101,12 @@ orders:
   - simferopol
 - unit: dep_sov_sev_guard_1
   type: defend
-  target: sevastopol_north
-  start_turn: 3
+  target: sevastopol_rear
+  start_turn: 1
+  task_force: sevastopol_reserve
 - unit: dep_sov_sev_guard_2
   type: defend
-  target: sevastopol_east
+  target: inkerman
   start_turn: 4
 - unit: dep_sov_810_hq
   type: support
@@ -112,7 +116,7 @@ orders:
   start_turn: 1
 - unit: dep_sov_60_pvo
   type: support
-  target: sevastopol_rear
+  target: sevastopol
   start_turn: 1
 - unit: dep_sov_simf_at
   type: defend
