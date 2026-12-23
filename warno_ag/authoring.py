@@ -1175,6 +1175,9 @@ def compile_campaign(source, profile_path, destination=None):
                 previous=phase['from_turn']
         from .ai_control import validate_attachments
         validate_attachments(policy, production)
+        if aviation and aviation.get('mission_support'):
+            from .aviation import validate_mission_support
+            validate_mission_support(aviation, production, policy)
     if 'victory' in campaign:
         policy = campaign['victory']
         _exact(policy, {'nato_capture', 'pact_capture', 'time_limit'}, 'campaign.victory', optional={'pact_capture_immediate', 'native_result', 'summary_only'})

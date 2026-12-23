@@ -1,5 +1,8 @@
 schema: 1
-free_wings: true
+mission_support:
+  usmc_artillery: us_f14
+  usmc_2_8: us_av8b
+  sov_157_art1: sov_mig29
 airfields:
 - id: carrier_group
   side: nato

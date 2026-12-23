@@ -10,11 +10,30 @@ def needs_wing_group(aviation, wing):
             or ('withdraw_turn' in wing and aviation.get('withdrawal_version') != 2))
 
 
+def validate_mission_support(aviation, production, policy):
+    wings = {w['battalion']: w for w in aviation['wings']}
+    cards = {member: card for card in production['groups'] for member in card['battalions']}
+    for member, name in aviation.get('mission_support', {}).items():
+        if member not in policy.get('attach_to', {}) or name not in wings or member not in cards:
+            raise ValueError('Wing needs an existing attachment')
+        wing, card = wings[name], cards[member]
+        first = min(card['turn'], card.get('ai_advance', {}).get('turn', card['turn']))
+        if (wing['side'] != card['side'] or wing['available'].get('turn', first) >= first
+                or wing.get('withdraw_turn', card['turn'] + 1) <= card['turn']):
+            raise ValueError('Wing must already be available to the same coalition')
+
+
 def compile_aviation(document, campaign, battalions, events, bounds):
     from .authoring import _exact, _guid, _identifier, _point, _side
     from .pawn import visual_base
 
-    _exact(document, {'schema', 'airfields', 'wings'}, 'aviation', optional={'free_wings'})
+    _exact(document, {'schema', 'airfields', 'wings'}, 'aviation', optional={'free_wings', 'mission_support'})
+    support = document.get('mission_support', {})
+    if not isinstance(support, dict) or any(type(k) is not str or type(v) is not str
+                                            for k, v in support.items()):
+        raise ValueError('aviation.mission_support requires battalion and wing IDs')
+    if support and (document.get('free_wings') or len(set(support.values())) != len(support)):
+        raise ValueError('Assigned wings must have unique scripted handles')
     if type(document.get('free_wings', False)) is not bool:
         raise ValueError('aviation.free_wings must be boolean')
     if type(document['schema']) is not int or document['schema'] != 1:
@@ -95,6 +114,7 @@ def compile_aviation(document, campaign, battalions, events, bounds):
     if unbound:
         raise ValueError('Aviation contains unbound aircraft: ' + ', '.join(unbound))
     return {'airfields': list(airfields.values()), 'wings': wings,
+            **({'mission_support': support} if support else {}),
             **({'free_wings': True} if document.get('free_wings') else {}),
             **({'withdrawal_version':2} if any('withdraw_turn' in w for w in wings) else {})}
 

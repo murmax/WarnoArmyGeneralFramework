@@ -415,6 +415,8 @@ Airfield requires id, side, country, position, name RU/EN. It provides an aviati
 
 Set `free_wings: true` at the root of aviation.yaml to spawn aircraft without a scripted unit group, following Cuba Libre. Arrival losses and older group-based withdrawals still retain their handles. This option does not force the AI to fly sorties.
 
+In aviation.yaml, `mission_support: {usmc_artillery: us_f14}` adds an existing wing to the AI regiment when this follower joins via `ai_policy.attach_to`. This lets a restricted attacking group request air support. Human players keep normal aircraft selection. Assign a wing once, on the same side, with a fixed arrival strictly before the earliest possible attachment and withdrawal after the regular attachment. Mutually exclusive with `free_wings`.
+
 Wing requires battalion ID, airfield ID and available. Battalion is fully authored airplane/air_support and matches side. Optional initial_losses `{max_percent: integer_0…99}` and withdraw_turn integer inside campaign.
 
 Availability is **either** `{turn: 3}` **or** `{event: sov_air_choice, choice: 1}`; decision side must match. Do not put aircraft in ground production/deployment/event.spawn. Withdrawal must be after a dated arrival, including a dated choice. Removal tracks the current tagged aircraft, not merely its creation handle. A withdrawal notice is separate and does not perform removal.

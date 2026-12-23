@@ -276,7 +276,16 @@ def production_script_contract(graph, compiled, reachable):
                     require(joined == (member in links), "AI join outside its production card")
                     if joined:
                         sources = field(node, "ListGroupSource")["items"]
-                        require(len(sources) == 1, "AI join must append one arrival")
+                        wing = compiled.get('aviation', {}).get('mission_support', {}).get(member)
+                        require(len(sources) == (2 if wing else 1), "AI join source count")
+                        if wing:
+                            row, = [w for w in compiled['aviation']['wings'] if w['battalion'] == wing]
+                            handle = target(sources[1], "TGDVariableUnitGroup")["id"]
+                            expected_path = "$/GFX/Pawn/" + row["unit_export"]
+                            require(any(objects[i]["class"] == "TGDDescriptorCreateUnitOnPosition"
+                                        and field(objects[i], "TypeUnit")["value"] == expected_path
+                                        and field(objects[i], "Group")["object_id"] == handle
+                                        for i in reachable), "AI attached incorrect wing")
                         handle = target(sources[0], "TGDVariableUnitGroup")["id"]
                         expected = group["unit_exports"][group["battalions"].index(member)]
                         exports = {field(objects[i], "TypeUnit")["value"].rsplit("/", 1)[-1]

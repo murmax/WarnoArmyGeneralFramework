@@ -3,6 +3,20 @@ from warno_ag.ai_control import native_controlled, recovery_target, objective_ra
 
 
 class AIControlTests(unittest.TestCase):
+    def test_mission_wing_must_precede_earliest_ai_card(self):
+        from warno_ag.aviation import validate_mission_support
+        wing = dict(battalion="fighter", side="pact", available=dict(turn=3))
+        card = dict(battalions=["art"], side="pact", turn=9, ai_advance=dict(turn=4))
+        aviation = dict(wings=[wing], mission_support={"art": "fighter"})
+        def validate():
+            validate_mission_support(aviation, dict(groups=[card]), dict(attach_to={"art":"lead"}))
+        validate()
+        for change in (dict(available=dict(turn=4)), dict(side="nato"),
+                       dict(withdraw_turn=9), dict(available=dict(event="choice"))):
+            aviation["wings"] = [dict(wing, **change)]
+            with self.assertRaises(ValueError):
+                validate()
+
     def test_free_aircraft_keep_required_handles(self):
         from warno_ag.aviation import needs_wing_group, compile_aviation
         option = dict(free_wings=True)

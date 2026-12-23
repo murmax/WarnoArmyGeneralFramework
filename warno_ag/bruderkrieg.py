@@ -2970,9 +2970,13 @@ def compile_authored_script(raw, compiled):
                         if member in attachments:
                             # Append only after the actual spawn, within the AI-only choice gate.
                             cls = "TGDDescriptorAddUnitGroupListToUnitGroup"
+                            sources = [ref(handle, "TGDVariableUnitGroup")]
+                            wing = compiled.get('aviation', {}).get('mission_support', {}).get(member)
+                            if wing:
+                                sources.append(ref(wing_groups[wing], "TGDVariableUnitGroup"))
                             join = add(cls, [
                                 prop(cls, "GroupDestination", ref(leaders[attachments[member]], "TGDVariableUnitGroup")),
-                                prop(cls, "ListGroupSource", listref([ref(handle, "TGDVariableUnitGroup")]))])
+                                prop(cls, "ListGroupSource", listref(sources))])
                             missions.append((join, cls))
                         else:
                             missions.append(strategic_mission(handle,
@@ -3148,6 +3152,10 @@ def compile_authored_script(raw, compiled):
             if compiled.get('cinematics'):
                 actions = [ref(side_ending('nato', 'victory' if winner == 'nato' else 'defeat'), 'TGDDescriptorIfThenElse'),
                            ref(side_ending('pact', 'victory' if winner == 'pact' else 'defeat'), 'TGDDescriptorIfThenElse')]
+            if policy.get('native_result'):
+                settle = add('TGDDescriptorWaitDuration', [
+                    prop('TGDDescriptorWaitDuration', 'Duree', floating(1.0))])
+                actions.insert(0, ref(settle, 'TGDDescriptorWaitDuration'))
             actions.append(ref(end, cls))
             return add('TGDDescriptorSequential', [
                 prop('TGDDescriptorSequential', 'SubActions', listref(actions)),

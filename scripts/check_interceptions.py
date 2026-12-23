@@ -79,12 +79,27 @@ def check(package):
     # Resolve late arrivals against the actual destination handles in the cooked graph.
     links = compiled['campaign']['ai_policy'].get('attach_to', {})
     joined = {}
+    air_links = {}
+    air_names = {w['unit_export']: w['battalion'] for w in compiled['aviation']['wings']}
+    air_groups = {}
+    for item in objects:
+        if item['id'] not in live or item['class'] != 'TGDDescriptorCreateUnitOnPosition':
+            continue
+        name = _property(item, 'TypeUnit')['value'].rsplit('/', 1)[-1]
+        if name in air_names and any(p['property_name']=='Group' for p in item['properties']):
+            air_groups[child(item, 'Group')['id']] = air_names[name]
     for item in objects:
         if item['class'] != 'TGDDescriptorAddUnitGroupListToUnitGroup' or item['id'] not in live:
             continue
         dest = child(item, 'GroupDestination')['id']
-        for entry in _property(item, 'ListGroupSource')['items']:
+        entries = _property(item, 'ListGroupSource')['items']
+        for entry in entries:
             src = entry['object_id']
+            if src in air_groups:
+                assert len(entries) == 2 and src == entries[1]['object_id']
+                attached, = membership[entries[0]['object_id']]
+                assert attached not in air_links
+                air_links[attached] = air_groups[src]
             if src not in membership:
                 continue
             follower, = membership[src]
@@ -92,6 +107,7 @@ def check(package):
             assert follower not in joined and follower != leader
             joined[follower] = leader
     assert joined == links, (joined, links)
+    assert air_links == compiled['aviation'].get('mission_support', {})
     policy = compiled['campaign']['ai_policy']
     restricted = set(policy.get('regimental_attacks', []))
     proved = set()
