@@ -15,6 +15,7 @@ class KachaDecisions(unittest.TestCase):
         def load(name):
             return yaml.safe_load((source / (name + '.yaml')).read_text(encoding='utf8'))
         cls.production = load('production')
+        cls.aviation = load('aviation')
         cls.events = load('events')['events']
         cls.policy = load('campaign')['ai_policy']
 
@@ -84,9 +85,32 @@ class KachaDecisions(unittest.TestCase):
                                    ('usmc_1_8', ['us_8_hq','usmc_artillery_2']),
                                    ('sov_91_1', ['sov_157_art1']),
                                    ('sov_520_1', ['sov_157_art2'])]:
-            self.assertIn(commander, self.policy['regimental_attacks'])
+            # On the beach the Soviet regiments need neighbouring battalions
+            # to start a battle. They still march with their own guns.
+            side = 'pact' if commander.startswith('sov_') else 'nato'
+            self.assertEqual(mission_cooperates({'campaign': {'ai_policy': self.policy}},
+                                                side, [commander]), side == 'pact')
             for member in support:
                 self.assertEqual(links[member], commander)
+
+    def test_crossroads_releases_only_after_securing_the_road(self):
+        for member, turn in [('sov_kacha_territorial', 11), ('sov_880', 11), ('sov_888', 12)]:
+            phase, = self.policy['phase_orders'][member]
+            self.assertEqual(phase, dict(from_turn=turn, type='counterattack',
+                target='kacha_beach', require_control=['sevastopol', 'belbek', 'kacha_crossroads']))
+
+    def test_air_missions_follow_the_parent_regiment(self):
+        links = self.policy['attach_to']
+        assigned = self.aviation['mission_support']
+        self.assertEqual({name: links[member] for member, name in assigned.items()}, {
+            'us_f14': 'usmc_reserve',
+            'us_av8b': 'usmc_1_8',
+            'sov_mig29': 'sov_91_1',
+        })
+        departing = {wing['battalion'] for wing in self.aviation['wings']
+                     if wing.get('withdraw_turn') == 15}
+        self.assertEqual(departing, {'us_f14', 'us_sead'})
+        self.assertNotIn('us_av8b', departing)
 
     def test_direct_aa_preserves_legacy_mode(self):
         import uuid

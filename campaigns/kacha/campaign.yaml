@@ -64,6 +64,14 @@ ai_policy:
     sov_881:
     - {zone: belbek, radius_gru: 720, target: belbek}
   phase_orders:
+    # Let the forward line call in the adjacent regiments for the final assault.
+    # Otherwise their hold orders can keep the road to the beach occupied.
+    sov_kacha_territorial:
+    - {from_turn: 11, type: counterattack, target: kacha_beach, require_control: [sevastopol, belbek, kacha_crossroads]}
+    sov_880:
+    - {from_turn: 11, type: counterattack, target: kacha_beach, require_control: [sevastopol, belbek, kacha_crossroads]}
+    sov_888:
+    - {from_turn: 12, type: counterattack, target: kacha_beach, require_control: [sevastopol, belbek, kacha_crossroads]}
     # Commit the 91st through Orlovka, then the 520th on the inland approach.
     # Losing the airfield or the city sends them back to the original mission.
     sov_91_1:
@@ -117,7 +125,7 @@ ai_policy:
     - {from_turn: 8, type: attack, target: sevastopol}
     usmc_1_8:
     - {from_turn: 11, type: attack, target: sevastopol}
-  regimental_attacks: [usmc_reserve, usmc_1_8, usmc_3_8, sov_91_1, sov_520_1]
+  regimental_attacks: [usmc_reserve, usmc_1_8, usmc_3_8]
   attach_to:
     us_6_hq: usmc_reserve
     usmc_artillery: usmc_reserve

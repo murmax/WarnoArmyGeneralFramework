@@ -170,8 +170,16 @@ def check(package):
                 while fallback['class'] == 'TGDDescriptorIfThenElse':
                     fallback = child(fallback, 'EffetIfTrue')
                 assert child(fallback, 'Group')['id'] == group
-                end = _property(fallback, 'Positions')['items'][-1]
-                fallback_target = 'bakhchysarai' if unit == 'usmc_3_8' else 'sevastopol_north'
+                end = (_property(fallback, 'Position') if fallback['class'] == 'TGDDescriptorStrategicDefend'
+                       else _property(fallback, 'Positions')['items'][-1])
+                fallback_target = {
+                    'sov_kacha_territorial': 'kacha_crossroads',
+                    'sov_880': 'kacha_crossroads',
+                    'sov_888': 'kacha_crossroads',
+                    'usmc_3_8': 'bakhchysarai',
+                    'sov_91_1': 'sevastopol_north',
+                    'sov_520_1': 'sevastopol_north',
+                }[unit]
                 assert targets[paths[end['object_id']].split('/')[-1]] == fallback_target
                 count += 1
             assert count == compiled['campaign']['turns'] - phase['from_turn'] + 1, (unit, count)
