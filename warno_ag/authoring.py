@@ -1180,10 +1180,18 @@ def compile_campaign(source, profile_path, destination=None):
             validate_mission_support(aviation, production, policy)
     if 'victory' in campaign:
         policy = campaign['victory']
-        _exact(policy, {'nato_capture', 'pact_capture', 'time_limit'}, 'campaign.victory', optional={'pact_capture_immediate', 'native_result', 'summary_only'})
+        _exact(policy, {'nato_capture', 'pact_capture', 'time_limit'}, 'campaign.victory', optional={'pact_capture_immediate', 'native_result', 'summary_only', 'nato_elimination_from_turn'})
         for setting in ('native_result', 'summary_only'):
             if setting in policy and type(policy[setting]) is not bool:
                 raise ValueError(setting + ' must be boolean')
+        if 'nato_elimination_from_turn' in policy:
+            start = policy['nato_elimination_from_turn']
+            if (type(start) is not int or not 2 <= start < campaign['turns']
+                    or policy.get('pact_capture_immediate', True) or not dynamic):
+                raise ValueError('NATO elimination requires delayed capture on a dynamic map and a valid turn')
+            for battalion in battalion_by_id.values():
+                if battalion['side'] == 'nato' and battalion['oob']['strategic']['type'] != 'airplane':
+                    battalion['oob'].setdefault('runtime_tags', []).append('AGF_LandingForce')
         if type(policy.get('pact_capture_immediate', True)) is not bool:
             raise ValueError('pact_capture_immediate must be boolean')
         if policy['nato_capture'] not in flag_ids or policy['pact_capture'] not in flag_ids or policy['nato_capture'] == policy['pact_capture'] or policy['time_limit'] not in ('draw','nato','pact'):

@@ -165,6 +165,7 @@ victory:
   pact_capture: kacha_beach
   time_limit: pact
   pact_capture_immediate: false
+  nato_elimination_from_turn: 3
 menu:
   header:
     ru: '#US #SOV #medium{ЧЁРНОЕ МОРЕ — СЕНТЯБРЬ 1989} Кача: оборона Севастополя'

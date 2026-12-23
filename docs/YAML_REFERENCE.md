@@ -47,6 +47,8 @@ Required files: campaign.yaml, map.yaml, deployments.yaml, reinforcements.yaml, 
 
 **Optional `victory.pact_capture_immediate`:** boolean, default `true`. Kacha V20 sets it to `false`, so Soviet capture of `pact_capture` does not immediately end the campaign; the existing time-limit/score rules remain. NATO's `nato_capture` goal is unchanged. This option does not create a separate recapture timer.
 
+With dynamic maps and delayed Pact capture, `victory.nato_elimination_from_turn: 3` ends the landing on a NATO turn if the Pact holds its objective and every NATO deployment point, and no US land or helicopter unit remains. Aircraft alone cannot retake a port. Set the first eligible turn after all independent land spawns. The regular deadline still handles the final turn.
+
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `schema` | Yes | 1 |

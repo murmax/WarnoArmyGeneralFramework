@@ -52,6 +52,10 @@ def campaign_map_items(compiled):
                          'guid': _guid('ai-detector', campaign_id, name),
                          'position': positions[rule['zone']], 'radius_gru': rule['radius_gru']})
     strategic_map = compiled.get('adapter', {}).get('strategic_map')
+    if compiled['campaign'].get('victory', {}).get('nato_elimination_from_turn'):
+        rows.append({'kind': 'detector', 'name': 'AGFW_LandingForce',
+                     'guid': _guid('landing-force-detector', campaign_id, 'all'),
+                     'position': [655360.0, 655360.0], 'radius_gru': 32768.0})
     if compiled.get('aviation',{}).get('withdrawal_version') == 2:
         rows.append({'kind':'detector', 'name':'AGFW_AirWingTracking',
                      'guid':_guid('air-wing-detector',campaign_id,'all'),

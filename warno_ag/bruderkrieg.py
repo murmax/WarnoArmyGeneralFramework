@@ -962,6 +962,34 @@ def _decisive_victory_contract(graph, compiled):
     failure = target(objects[384], 'ConditionEchec')
     expected_failure = ([_property(objects[385], 'Condition')['object_id']]
                         if policy.get('pact_capture_immediate', True) else []) + [409]
+    if start := policy.get('nato_elimination_from_turn'):
+        defeat = objects[_property(failure, 'SousConditions')['items'][0]['object_id']]
+        expected_failure.insert(0, defeat['id'])
+        parts = [objects[x['object_id']] for x in _property(defeat, 'SousConditions')['items']]
+        ready, side, captured, *ports, empty = parts
+        dates = [objects[x['object_id']] for x in _property(ready, 'SousConditions')['items']]
+        for date, turn in zip(dates, range(start, compiled['campaign']['turns']), strict=True):
+            compare = target(date, 'Operator')
+            if (target(date, 'Variable')['id'] != 381 or _property(compare, 'Value')['value'] != turn
+                    or any(p['property_name'] == 'OperatorType' and p['value']['value'] for p in compare['properties'])):
+                raise ValueError('NATO elimination is outside the permitted turns')
+        counter = target(empty, 'ComparaisonNbUnits')
+        if (defeat['class'] != 'TGDConditionAnd' or ready['class'] != 'TGDConditionOr'
+                or side['class'] != 'TGDConditionStrategicIsPlayerTurn' or target(side, 'Camp')['id'] != 284
+                or captured != target(objects[385], 'Condition')
+                or graph['exports'][target(empty, 'Detecteur')['id']] != '$/GDScript/GdItems/CircularZones/AGFW_LandingForce'
+                or _property(target(empty, 'Contrainte'), 'Tag')['value'] != 'AGF_LandingForce'
+                or _property(counter, 'OperatorType')['value'] != 0
+                or _property(target(counter, 'Variable'), 'Value')['value'] != 0):
+            raise ValueError('NATO elimination requires zero remaining land or helicopter units after capture')
+        locations = {p['id']: p for p in compiled['map']['runtime_positions']}
+        expected = [locations[p['id']] for p in compiled['production']['deployment_points'] if p['side'] == 'nato']
+        for point, row in zip(ports, expected, strict=True):
+            tag = target(point, 'Position')
+            if (point['class'] != 'TGDConditionPositionInInfluenceMap'
+                    or any(p['property_name'] == 'Alliance' and p['value']['value'] for p in point['properties'])
+                    or [_property(tag, 'GUID'+str(i))['value'] for i in range(1, 5)] != list(_int32_words(row['guid']))):
+                raise ValueError('Every NATO entry must be closed before elimination')
     if failure['class'] != 'TGDConditionOr' or [x['object_id'] for x in _property(failure, 'SousConditions')['items']] != expected_failure:
         raise ValueError('Decisive victory failure must follow opposing capture or time limit')
     dispatch = objects[_property(objects[402], 'SubActions')['items'][0]['object_id']]
@@ -1656,7 +1684,8 @@ def compile_authored_script(raw, compiled):
     stock objective, presentation, reinforcement and scripted order is cut
     from the only reachable campaign-content root.
     """
-    if compiled['adapter'].get('ai_mission_version',0)>=4 or compiled.get('aviation',{}).get('withdrawal_version')==2:
+    if (compiled['adapter'].get('ai_mission_version',0)>=4 or compiled.get('aviation',{}).get('withdrawal_version')==2
+            or compiled['campaign'].get('victory', {}).get('nato_elimination_from_turn')):
         from .refresh_ai import ensure_aa_schema
         raw=ensure_aa_schema(raw)
     doc, graph = decode(raw)
@@ -3168,6 +3197,41 @@ def compile_authored_script(raw, compiled):
         _property(objects[384], 'ActionsReussi').update(ref(nato_end, 'TGDDescriptorSequential'))
         failure_conditions = ([ref(pact_condition, 'TGDConditionPositionInInfluenceMap')]
                               if policy.get('pact_capture_immediate', True) else [])
+        if start := policy.get('nato_elimination_from_turn'):
+            # Check only on NATO turns, after losses and influence have settled.
+            # Count helicopter and support pawns too. Carrier aircraft cannot retake a pier.
+            detector = next(i for i, path in graph['exports'].items()
+                            if path == '$/GDScript/GdItems/CircularZones/AGFW_LandingForce')
+            tag = add('TGDContrainteOnUnitTag', [
+                prop('TGDContrainteOnUnitTag', 'Tag', string('AGF_LandingForce'))])
+            zero = add('TGDVariableInteger', [prop('TGDVariableInteger', 'Value', integer(0))])
+            cmp = add('TGDOperatorIntegerCompare', [
+                prop('TGDOperatorIntegerCompare', 'OperatorType', integer(0)),
+                prop('TGDOperatorIntegerCompare', 'Variable', ref(zero, 'TGDVariableInteger'))])
+            detect = 'TGDConditionDetectUnitDansDetecteur'
+            empty = add(detect, [
+                prop(detect, 'Detecteur', ref(detector, 'TGDTagDetecteur')),
+                prop(detect, 'Contrainte', ref(tag, 'TGDContrainteOnUnitTag')),
+                prop(detect, 'ComparaisonNbUnits', ref(cmp, 'TGDOperatorIntegerCompare'))])
+            # Match the dated orders exactly. The final turn belongs to the deadline path.
+            dates = []
+            for turn in range(start, compiled['campaign']['turns']):
+                eq = add('TGDOperatorIntegerCompare', [
+                    prop('TGDOperatorIntegerCompare', 'Value', integer(turn))])
+                date = add('TGDConditionVariable', [
+                    prop('TGDConditionVariable', 'Variable', ref(381, 'TGDVariableInteger')),
+                    prop('TGDConditionVariable', 'Operator', ref(eq, 'TGDOperatorIntegerCompare'))])
+                dates.append(ref(date, 'TGDConditionVariable'))
+            ready = add('TGDConditionOr', [prop('TGDConditionOr', 'SousConditions', listref(dates))])
+            checks = [ref(ready, 'TGDConditionOr'),
+                      ref(side_turn_condition('nato'), 'TGDConditionStrategicIsPlayerTurn'),
+                      ref(pact_condition, 'TGDConditionPositionInInfluenceMap')]
+            checks.extend(ref(position_owner_condition(runtime_tags[p['id']], 'pact'),
+                              'TGDConditionPositionInInfluenceMap')
+                          for p in compiled['production']['deployment_points'] if p['side'] == 'nato')
+            checks.append(ref(empty, detect))
+            defeat = add('TGDConditionAnd', [prop('TGDConditionAnd', 'SousConditions', listref(checks))])
+            failure_conditions.append(ref(defeat, 'TGDConditionAnd'))
         failure_conditions.append(ref(409, 'TGDConditionVariable'))
         failure = add('TGDConditionOr', [prop('TGDConditionOr', 'SousConditions', listref(failure_conditions))])
         _property(objects[384], 'ConditionEchec').update(ref(failure, 'TGDConditionOr'))

@@ -68,6 +68,10 @@ def aviation(package, game):
         battle = module('TStrategicBattleModuleDescriptor')
         strategy = unit['oob']['strategic']
         support = strategy.get('support', {})
+        if compiled['campaign'].get('victory', {}).get('nato_elimination_from_turn'):
+            pawn_tags = {v['value'] for v in module('TTagsModuleDescriptor')['TagSet']['items']}
+            expected = unit['side'] == 'nato' and strategy['type'] != 'airplane'
+            assert ('AGF_LandingForce' in pawn_tags) == expected, key
         role = battle.get('BattleRole', {}).get('value', 0)
         assert 'AirDenyRadiusInAPCase' not in battle, key
         if key in wings:
@@ -94,6 +98,41 @@ def aviation(package, game):
             assert weapons[key], key
     assert len(planes) == len(wings) == 8 and len(batteries) == 5
     return dict(air_support=planes, free_wings=free, configured_aa_radii=batteries, autoresolve_aa=weapons)
+
+
+def elimination(graph, package):
+    """Check the migrated turn operands and the map tags that actually shipped."""
+    compiled = json.loads((package/'compiled/campaign.compiled.json').read_bytes())
+    policy = compiled['campaign']['victory']
+    if not (start := policy.get('nato_elimination_from_turn')):
+        return None
+    objects, paths = graph['objects'], graph['exports']
+    def child(obj, key):
+        return objects[values(obj)[key]['object_id']]
+    def parts(obj):
+        return [objects[x['object_id']] for x in values(obj)['SousConditions']['items']]
+    def operand(obj):
+        op = child(obj, 'Operator')
+        assert values(op).get('OperatorType', {}).get('value', 0) == 0
+        return values(child(op, 'Variable'))['Value']['value']
+    tag = '$/GDScript/GdItems/CircularZones/AGFW_LandingForce'
+    empty, = [o for o in objects if o['class'] == 'TGDConditionDetectUnitDansDetecteur'
+              and paths.get(child(o, 'Detecteur')['id']) == tag]
+    assert values(child(empty, 'Contrainte'))['Tag']['value'] == 'AGF_LandingForce'
+    op = child(empty, 'ComparaisonNbUnits')
+    assert values(op).get('OperatorType', {}).get('value', 0) == 0
+    assert values(child(op, 'Variable')).get('Value', {}).get('value', 0) == 0
+    gate, = [o for o in objects if o['class'] == 'TGDConditionAnd' and empty in parts(o)]
+    dates, side, *points, _ = parts(gate)
+    assert paths[child(side, 'Camp')['id']].split('/')[-1].lower() == 'nato'
+    turns = [operand(date) for date in parts(dates)]
+    assert turns == list(range(start, compiled['campaign']['turns']))
+    assert all(not values(x).get('Alliance', {}).get('value') for x in points)
+    names = {p['adapter_slot']['name']: p['id']
+             for p in compiled['map']['flags'] + compiled['map']['runtime_positions']}
+    held = [names[paths[child(x, 'Position')['id']].split('/')[-1]] for x in points]
+    assert held == ['kacha_beach', 'landing_pier', 'belbek_forward']
+    return dict(turns=turns, pact_holds=held, remaining_landing_units=0)
 
 
 def dates(graph):
@@ -156,4 +195,5 @@ if __name__ == '__main__':
     assert reference['roles'] == actual['roles'] == {'nato': 1, 'pact': 2}
     assert actual['aa_deploy_orders'] == 0 and reference['aa_deploy_orders'] > 0
     print(json.dumps(dict(cuba=reference, kacha=actual, aviation=aviation(args.package, args.game),
+                          elimination=elimination(kacha, args.package),
                           ai_turn_gates_before_territory_checks=dates(kacha)), indent=2))
