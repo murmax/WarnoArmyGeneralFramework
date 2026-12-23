@@ -6342,7 +6342,7 @@ battalions:
       visual:
         unit: Osa_9K33M3_SOV
       support:
-        kind: air_defence
+        kind: direct_aa
         radius_ap: 6
       icon: AA
     name: Сводный дн ПВО
@@ -9423,7 +9423,7 @@ battalions:
       visual:
         unit: DCA_I_Hawk_USMC_US
       support:
-        kind: air_defence
+        kind: direct_aa
         radius_ap: 12
     name: ПВО десанта I-HAWK
     name_text:
@@ -12168,7 +12168,7 @@ battalions:
       visual:
         unit: DCA_S125_quad_Neva_SOV
       support:
-        kind: air_defence
+        kind: direct_aa
         radius_ap: 12
       icon: AA
     name: 174-я зрбр
@@ -12890,7 +12890,7 @@ battalions:
       visual:
         unit: DCA_I_Hawk_USMC_US
       support:
-        kind: air_defence
+        kind: direct_aa
         radius_ap: 12
     name: ПВО десанта I-HAWK
     name_text:
@@ -13612,7 +13612,7 @@ battalions:
       visual:
         unit: DCA_I_Hawk_USMC_US
       support:
-        kind: air_defence
+        kind: direct_aa
         radius_ap: 12
     name: ПВО десанта I-HAWK
     name_text:

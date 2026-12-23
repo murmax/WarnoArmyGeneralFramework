@@ -21,7 +21,7 @@ from .items import map_feature_inventory, patch_items, patch_map_features, spawn
 from .storage import sha256
 from .event_localisation import publish_ingame_choices, validate_ingame_choices, script_choice_keys
 from .modgen_registry import authored_build_name
-from .ai_control import mission_cooperates
+from .ai_control import mission_cooperates, recovery_target, objective_radii
 
 
 DEFAULT_DETAILS = GAME_DATA / "197351/201602/Scenarios/CampagneStrat_Bruderkrieg_Details.dat"
@@ -876,6 +876,12 @@ def _authored_event_contract(graph, compiled):
             effects(value, [wing], 284 if wing['side'] == 'nato' else 283)
 
 
+def _ending_reason(policy):
+    # Cuba and the other standard Army General campaigns use 1. The tutorial
+    # scripts use 6 and display the supplied grade even on the losing client.
+    return 1 if policy.get('native_result') else 6
+
+
 def _cinematic_script_contract(graph, compiled, reachable):
     cinematic = compiled.get('cinematics')
     if cinematic is None:
@@ -887,8 +893,11 @@ def _cinematic_script_contract(graph, compiled, reachable):
         for index, slide in enumerate(slides):
             expected_keys.add(authored_text_key(campaign_id, 'intro', side, str(index)).hex())
             expected_images.add(slide['adapter_image'])
+    summary_only = compiled['campaign'].get('victory', {}).get('summary_only', False)
     for side, axes in cinematic['endings'].items():
         for axis, variants in axes.items():
+            if summary_only and axis != 'result':
+                continue
             for variant, slide in variants.items():
                 expected_keys.add(authored_text_key(
                     campaign_id, 'ending', side, axis, variant).hex())
@@ -917,8 +926,8 @@ def _cinematic_script_contract(graph, compiled, reachable):
         if (len(actions) != 3 or any(objects[item['object_id']]['class'] != 'TGDDescriptorIfThenElse'
                                      for item in actions[:2])
                 or objects[actions[2]['object_id']]['class'] != 'TGDDescriptorTriggerEndGame'):
-            raise ValueError('Three ending slides must precede native game completion')
-    return {'intro_slides': 8, 'ending_variants': 18,
+            raise ValueError('Both local ending selectors must precede native game completion')
+    return {'intro_slides': 8, 'ending_variants': 6 if summary_only else 18,
             'image_assets': len(expected_images), 'result_branches': 3}
 
 
@@ -945,7 +954,7 @@ def _decisive_victory_contract(graph, compiled):
         end = objects[_property(sequence, 'SubActions')['items'][-1]['object_id']]
         if (end['class'] != 'TGDDescriptorTriggerEndGame'
                 or [_property(end, k)['value'] for k in ('VictoryReason', 'VictoryType', 'WinningAlliance')]
-                != [6, 6, 1 if side == 'nato' else 0]):
+                != [_ending_reason(policy), 6, 1 if side == 'nato' else 0]):
             raise ValueError('Decisive victory result was changed')
     owner(target(objects[384], 'Condition'), policy['nato_capture'], 'nato')
     owner(target(objects[385], 'Condition'), policy['pact_capture'], 'pact')
@@ -969,24 +978,25 @@ def _decisive_victory_contract(graph, compiled):
     time_value = {'draw':3,'nato':6,'pact':0}[policy['time_limit']]
     if (_property(objects[586], 'Value')['value'] != time_value
             or [x['object_id'] for x in _property(objects[448], 'SubActions')['items']] != [514]
-            or [_property(objects[688], k)['value'] for k in ('VictoryReason', 'VictoryType')] != [6, 3]):
+            or [_property(objects[688], k)['value'] for k in ('VictoryReason', 'VictoryType')] != [_ending_reason(policy), 3]):
         raise ValueError('Time-limit stalemate must not be overridden by score ratios')
     if policy['time_limit'] != 'draw':
         if _property(objects[454],'OperatorType')['value'] != 0:
             raise ValueError('Scripted deadline winner must be decided when the final turn begins')
         end = objects[920 if policy['time_limit']=='nato' else 924]
-        if [_property(end,k)['value'] for k in ('VictoryReason','VictoryType','WinningAlliance')] != [6,6,1 if policy['time_limit']=='nato' else 0]:
+        if [_property(end,k)['value'] for k in ('VictoryReason','VictoryType','WinningAlliance')] != [_ending_reason(policy),6,1 if policy['time_limit']=='nato' else 0]:
             raise ValueError('Time-limit winner must be scripted without score-ratio reclassification')
     return dict(policy)
 
 
-def _recapture_ai_contract(graph, compiled, reachable, group_sides, scripted_groups):
+def _recapture_ai_contract(graph, compiled, reachable, group_sides, scripted_groups, group_members):
     policy = compiled['campaign'].get('ai_policy', {}).get('recapture_if_lost', {})
     if not policy:
         return
     objects = graph['objects']
     expected = {group: side for group, side in group_sides.items()
-                if group in scripted_groups and side in policy}
+                if group in scripted_groups and recovery_target(
+                    compiled['campaign']['ai_policy'], side, group_members[group])}
     covered = set()
     for identifier in reachable:
         node = objects[identifier]
@@ -1378,7 +1388,20 @@ def authored_script_contract(raw, compiled):
         for collector in authored_collectors]
     if actual_sources != expected_sources or sum(map(len, actual_sources)) != len(compiled["deployments"]):
         raise ValueError("Initial operational-group membership mismatch")
-    all_groups = set(initial_groups + runtime_groups)
+    attachments = compiled["campaign"].get("ai_policy", {}).get("attach_to", {})
+    handles = {m: production_groups[g["id"]][export] for g in directed_groups
+               for m, export in zip(g["battalions"], g["unit_exports"])}
+    expected_joins = Counter((handles[m], handles[leader]) for m, leader in attachments.items())
+    actual_joins = Counter()
+    for oid in reachable:
+        node = objects[oid]
+        if node["class"] == "TGDDescriptorAddUnitGroupListToUnitGroup":
+            for value in _property(node, "ListGroupSource")["items"]:
+                if value["object_id"] in all_production_groups:
+                    actual_joins[value["object_id"], _property(node, "GroupDestination")["object_id"]] += 1
+    if actual_joins != expected_joins:
+        raise ValueError("AI reinforcement attachment mismatch")
+    all_groups = set(initial_groups + runtime_groups) - {handles[m] for m in attachments}
     mission_groups = [_property(item, "Group")["object_id"] for item in missions]
     ai_mission_version = compiled['adapter'].get('ai_mission_version', 1)
     if ai_mission_version not in (1, 2, 3, 4, 5, 6, 7):
@@ -1436,7 +1459,7 @@ def authored_script_contract(raw, compiled):
             plans.extend({'type': 'counterattack', 'target': rule['target']}
                          for member in group_members[group]
                          for rule in compiled['campaign']['ai_policy'].get('interceptions', {}).get(member, []))
-            recapture = compiled['campaign']['ai_policy'].get('recapture_if_lost', {}).get(side)
+            recapture = recovery_target(compiled['campaign']['ai_policy'], side, group_members[group])
             if recapture:
                 plans.append({'type': 'counterattack', 'target': recapture, 'route': [recapture]})
             targets = {row['id']:'$/GDScript/GdItems/Tags/'+row['adapter_slot']['name']
@@ -1458,7 +1481,7 @@ def authored_script_contract(raw, compiled):
                     actual=tuple(graph['exports'].get(p['object_id']) for p in _property(item,'Positions')['items'])
                     if actual not in allowed_routes:
                         raise ValueError('Continuous AI must retain its own remaining route to the final objective')
-                if ai_mission_version==7:
+                if ai_mission_version==7 or any(compiled['campaign']['ai_policy'].get(k) for k in ('objective_radius_gru', 'engagement_limits_gru')):
                     from .ai_distances import mission_radii
                     reverse={path:key for key,path in targets.items()}
                     positions=([_property(item,'Position')] if item['class']=='TGDDescriptorStrategicDefend'
@@ -1468,6 +1491,14 @@ def authored_script_contract(raw, compiled):
                                            target=points[0],final_target=points[-1],support=any(
                                                plan['type'] in {'support','reserve','air_support'}
                                                and plan['target']==points[-1] for plan in plans))
+                    defensive = item['class'] == 'TGDDescriptorStrategicDefend'
+                    policy = compiled['campaign']['ai_policy']
+                    if defensive and side in policy.get('defensive_radius_gru', {}):
+                        radius = policy['defensive_radius_gru'][side]
+                        expected = radius, min(radius, expected[1])
+                    expected = objective_radii(policy, points[0], *expected)
+                    limits = policy.get('engagement_limits_gru', {})
+                    expected = min([expected[0]] + [limits[m] for m in group_members[group] if m in limits]), expected[1]
                     if (_property(item,'AttackEnemyInRadius')['value'],_property(item,'WaypointReachedRadius')['value'])!=expected:
                         raise ValueError('AI radii do not match native AP-cell distance units')
             return
@@ -1551,7 +1582,8 @@ def authored_script_contract(raw, compiled):
     for production_group in directed_groups:
         for member, export in zip(production_group['battalions'], production_group['unit_exports']):
             order = production_group.get('member_ai', {}).get(member, production_group['ai'])
-            check_order(production_groups[production_group['id']][export], order, production_group['side'])
+            if member not in attachments:
+                check_order(production_groups[production_group['id']][export], order, production_group['side'])
     if reachable_classes.count("TGDDescriptorIAStrategicScripted") != 2:
         raise ValueError("Both generic strategic AI controllers must remain reachable")
     controllers=[objects[i] for i in reachable if objects[i]['class']=='TGDDescriptorIAStrategicScripted']
@@ -1562,7 +1594,7 @@ def authored_script_contract(raw, compiled):
     if ai_mission_version>=6:
         from .refresh_ai import validate_refresh_profiles
         validate_refresh_profiles(graph,compiled)
-    _recapture_ai_contract(graph, compiled, reachable, group_sides, scripted_groups)
+    _recapture_ai_contract(graph, compiled, reachable, group_sides, scripted_groups, group_members)
     if reachable_classes.count("TGDDescriptorGereObjectifWithVariableOwner") != len(compiled["map"]["flags"]):
         raise ValueError("Authored flag-objective count mismatch")
     if reachable_classes.count("TGDDescriptorCutsceneDialogWithMultipleChoice") != sum(
@@ -2869,9 +2901,15 @@ def compile_authored_script(raw, compiled):
             # branch, so its reserves do not remain idle at the spawn point.
             divisions = {row["id"]: row for row in production["divisions"]}
 
+            attachments = compiled["campaign"].get("ai_policy", {}).get("attach_to", {})
+            # A leader retains its group handle even if its own pawn was destroyed.
+            # Preallocate handles so YAML card order never affects references.
+            leaders = {unit: add("TGDVariableUnitGroup") for unit in sorted(set(attachments.values()))}
+
             def ai_production(group):
                 points = divisions[group["division"]]["deployment_points"]
-                member_groups = ([add("TGDVariableUnitGroup") for _ in group["unit_exports"]]
+                member_groups = ([leaders[m] if m in leaders else add("TGDVariableUnitGroup")
+                                  for m in group["battalions"]]
                                  if group.get('member_ai') else None)
                 unit_group = (add("TGDVariableUnitGroup") if member_groups is None else None)
 
@@ -2914,9 +2952,18 @@ def compile_authored_script(raw, compiled):
                 if member_groups is None:
                     mission, mission_class = strategic_mission(unit_group, group["ai"], group['side'],group['battalions'])
                 else:
-                    missions = [strategic_mission(member_group,
-                        group['member_ai'].get(member, group['ai']), group['side'],[member])
-                        for member, member_group in zip(group['battalions'], member_groups)]
+                    missions = []
+                    for member, handle in zip(group["battalions"], member_groups):
+                        if member in attachments:
+                            # Append only after the actual spawn, within the AI-only choice gate.
+                            cls = "TGDDescriptorAddUnitGroupListToUnitGroup"
+                            join = add(cls, [
+                                prop(cls, "GroupDestination", ref(leaders[attachments[member]], "TGDVariableUnitGroup")),
+                                prop(cls, "ListGroupSource", listref([ref(handle, "TGDVariableUnitGroup")]))])
+                            missions.append((join, cls))
+                        else:
+                            missions.append(strategic_mission(handle,
+                                group["member_ai"].get(member, group["ai"]), group["side"], [member]))
                     mission_class = 'TGDDescriptorSimultaneous'
                     mission = add(mission_class, [
                         prop(mission_class, 'SubActions', listref([
@@ -3013,8 +3060,7 @@ def compile_authored_script(raw, compiled):
                 prop('TGDDescriptorIfThenElse', 'EffetIfFalse', ref(no, no_class)),
             ])
 
-        def side_ending(side, outcome):
-            result = ending_slide(side, 'result', outcome)
+        def territorial_slides(side):
             taken = ending_slide(side, 'sevastopol', 'taken')
             surrounded = ending_slide(side, 'sevastopol', 'surrounded')
             held = ending_slide(side, 'sevastopol', 'held')
@@ -3040,11 +3086,16 @@ def compile_authored_script(raw, compiled):
             landing_status = choose(lost_condition, lost_class, lost,
                                     'TGDDescriptorEncapsuleCutscene', landing_held,
                                     'TGDDescriptorIfThenElse')
+            return [ref(city_status, 'TGDDescriptorIfThenElse'),
+                    ref(landing_status, 'TGDDescriptorIfThenElse')]
+
+        def side_ending(side, outcome):
+            result = ending_slide(side, 'result', outcome)
+            slides = [ref(result, 'TGDDescriptorEncapsuleCutscene')]
+            if not compiled['campaign'].get('victory', {}).get('summary_only'):
+                slides.extend(territorial_slides(side))
             sequence = add('TGDDescriptorSequential', [
-                prop('TGDDescriptorSequential', 'SubActions', listref([
-                    ref(result, 'TGDDescriptorEncapsuleCutscene'),
-                    ref(city_status, 'TGDDescriptorIfThenElse'),
-                    ref(landing_status, 'TGDDescriptorIfThenElse')])),
+                prop('TGDDescriptorSequential', 'SubActions', listref(slides)),
                 prop('TGDDescriptorSequential', 'NbExecutions', uint(1)),
             ])
             camp = 284 if side == 'nato' else 283
@@ -3077,7 +3128,7 @@ def compile_authored_script(raw, compiled):
         policy = compiled['campaign']['victory']
         def capture_end(winner):
             cls = 'TGDDescriptorTriggerEndGame'
-            end = add(cls, [prop(cls, 'VictoryReason', integer(6)),
+            end = add(cls, [prop(cls, 'VictoryReason', integer(_ending_reason(policy))),
                 prop(cls, 'VictoryType', integer(6)),
                 prop(cls, 'WinningAlliance', integer(1 if winner == 'nato' else 0))])
             actions = []
@@ -3114,7 +3165,7 @@ def compile_authored_script(raw, compiled):
         objects[586]['properties'] = [prop('TGDVariableInteger', 'Value', integer(
             {'draw':3,'nato':6,'pact':0}[policy['time_limit']]))]
         _property(objects[448], 'SubActions').update(items=[ref(514, 'TGDDescriptorIfThenElse')], length=1)
-        _property(objects[688], 'VictoryReason')['value'] = 6
+        _property(objects[688], 'VictoryReason')['value'] = _ending_reason(policy)
         _property(objects[688], 'VictoryType')['value'] = 3
         if policy['time_limit'] != 'draw':
             # Stock deadlines use Tour > TourMax. The carrier withdrawal
@@ -3122,7 +3173,7 @@ def compile_authored_script(raw, compiled):
             # the operation before another player turn can extend the window.
             _property(objects[454],'OperatorType')['value']=0
             end = objects[920 if policy['time_limit']=='nato' else 924]
-            _property(end,'VictoryReason')['value']=6
+            _property(end,'VictoryReason')['value']=_ending_reason(policy)
             _property(end,'VictoryType')['value']=6
             _property(end,'WinningAlliance')['value']=1 if policy['time_limit']=='nato' else 0
 

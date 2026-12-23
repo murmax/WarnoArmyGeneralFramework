@@ -4,7 +4,9 @@ orders:
   type: attack
   target: sevastopol
   start_turn: 1
+  task_force: belbek_assault
   route:
+  - orlovka
   - belbek
   - inkerman
   - sevastopol
@@ -18,6 +20,7 @@ orders:
   type: attack
   target: sevastopol
   start_turn: 1
+  task_force: belbek_assault
   route:
   - orlovka
   - belbek
@@ -25,12 +28,10 @@ orders:
   - sevastopol
 - unit: dep_usmc_recon
   type: attack
-  target: simferopol
+  target: bakhchysarai
   start_turn: 1
   route:
-  - kacha_crossroads
   - bakhchysarai
-  - simferopol
 - unit: dep_sov_kacha_territorial
   type: hold
   target: kacha_crossroads

@@ -104,12 +104,12 @@ def validate_strategy(strategy):
         support = strategy['support']
         if (not isinstance(support, dict) or set(support) != {'kind', 'radius_ap'}
                 or not isinstance(support['kind'], str)
-                or support['kind'] not in {'air_defence', 'artillery'}
+                or support['kind'] not in {'air_defence', 'direct_aa', 'artillery'}
                 or type(support['radius_ap']) not in (int, float)
                 or not 0 < support['radius_ap'] <= 1000
                 or not math.isfinite(support['radius_ap'])):
             raise ValueError('Invalid strategic support kind or radius_ap (0 < radius <= 1000)')
-        expected_role = 'auxiliary_support' if support['kind'] == 'air_defence' else 'ground_support'
+        expected_role = 'auxiliary_support' if support['kind'] != 'artillery' else 'ground_support'
         if strategy['type'] != 'mechanized' or strategy['battle_role'] != expected_role:
             raise ValueError('Incompatible strategic support type or battle role')
 
@@ -132,6 +132,10 @@ def authored_pawn(row, namespace):
             orders.append('EOrderType/FortifyAntiAir')
             icon = 'AA'
             support_field = 'AirDenyRadiusInAPCase'
+        elif support['kind'] == 'direct_aa':
+            # Use the auxiliary slot. AntiAir triggers the native interception AI.
+            icon = 'AA'
+            support_field = 'BattleSupportRadiusInAPCase'
         else:
             movement, icon = 'howitzer', 'howitzer'
             support_field = 'BattleSupportRadiusInAPCase'
@@ -300,6 +304,9 @@ def pawn_strategy_contract(raw, compiled, debug_names=()):
                 expected_orders.append(15)
                 icon = 'AA'
                 expected_radii = {'AirDenyRadiusInAPCase': radius}
+            elif support['kind'] == 'direct_aa':
+                icon = 'AA'
+                expected_radii = {'BattleSupportRadiusInAPCase': radius}
             else:
                 expected_movement, icon = 'howitzer', 'howitzer'
                 expected_radii = {'BattleSupportRadiusInAPCase': radius}

@@ -58,21 +58,132 @@ def check(package):
     from warno_ag.bruderkrieg import _initial_operational_groups
     grouped = {d['battalion']: sorted(m['battalion'] for m in g['deployments'])
                for g in _initial_operational_groups(compiled) for d in g['deployments']}
+    # Reinforcement members enter via CreateUnitOnPosition, never the initial
+    # collectors. Check the actual destination group for every spawn alternative.
+    production = {}
+    for entry in compiled.get('production', {}).get('groups', []):
+        for unit, export in zip(entry['battalions'], entry['unit_exports']):
+            production[export] = [unit] if entry.get('member_ai') else sorted(entry['battalions'])
+    for item in objects:
+        if item['id'] not in live or item['class'] != 'TGDDescriptorCreateUnitOnPosition':
+            continue
+        name = _property(item, 'TypeUnit')['value'].rsplit('/', 1)[-1]
+        if name in production:
+            members = production[name]
+            group = child(item, 'Group')['id']
+            assert membership.setdefault(group, members) == members
+            for member in members:
+                grouped[member] = members
+    # Resolve late arrivals against the actual destination handles in the cooked graph.
+    links = compiled['campaign']['ai_policy'].get('attach_to', {})
+    joined = {}
+    for item in objects:
+        if item['class'] != 'TGDDescriptorAddUnitGroupListToUnitGroup' or item['id'] not in live:
+            continue
+        dest = child(item, 'GroupDestination')['id']
+        for entry in _property(item, 'ListGroupSource')['items']:
+            src = entry['object_id']
+            if src not in membership:
+                continue
+            follower, = membership[src]
+            leader, = membership[dest]
+            assert follower not in joined and follower != leader
+            joined[follower] = leader
+    assert joined == links, (joined, links)
+
+    def parts(condition):
+        if condition['class'] == 'TGDConditionAnd':
+            return [objects[ref['object_id']] for ref in _property(condition, 'SousConditions')['items']]
+        return [condition]
+
+    def ownership(predicate, point, side):
+        assert predicate['class'] == 'TGDConditionPositionInInfluenceMap'
+        assert targets[paths[child(predicate, 'Position')['id']].split('/')[-1]] == point
+        assert next((p['value']['value'] for p in predicate['properties']
+                     if p['property_name'] == 'Alliance'), 0) == int(side == 'nato')
+
+    # A retained waypoint must never take the place of *current* control
+    # when releasing a regiment from city defence.
+    for unit, phases in compiled['campaign']['ai_policy'].get('phase_orders', {}).items():
+        for phase in phases:
+            required = phase.get('require_control')
+            if not required:
+                continue
+            count = 0
+            for item in objects:
+                if item['id'] not in live or item['class'] != 'TGDDescriptorIfThenElse':
+                    continue
+                predicates = parts(child(item, 'Condition'))
+                if len(predicates) != len(required) or any(
+                        p['class'] != 'TGDConditionPositionInInfluenceMap' for p in predicates):
+                    continue
+                action = child(item, 'EffetIfTrue')
+                while action['class'] == 'TGDDescriptorIfThenElse':
+                    action = child(action, 'EffetIfTrue')
+                if action['class'] != 'TGDDescriptorStrategicMoveAndAttack':
+                    continue
+                group = child(action, 'Group')['id']
+                if unit not in membership.get(group, []):
+                    continue
+                for pred, point in zip(predicates, required):
+                    ownership(pred, point, sides[unit])
+                last = _property(action, 'Positions')['items'][-1]
+                assert targets[paths[last['object_id']].split('/')[-1]] == phase['target']
+                fallback = child(item, 'EffetIfFalse')
+                while fallback['class'] == 'TGDDescriptorIfThenElse':
+                    fallback = child(fallback, 'EffetIfTrue')
+                assert child(fallback, 'Group')['id'] == group
+                end = _property(fallback, 'Positions')['items'][-1]
+                assert targets[paths[end['object_id']].split('/')[-1]] == 'sevastopol_north'
+                count += 1
+            assert count == compiled['campaign']['turns'] - phase['from_turn'] + 1, (unit, count)
+
+    def validate_loss(held, lost, point, side):
+        ownership(lost, point, 'pact' if side == 'nato' else 'nato')
+        assert held['class'] == 'TGDConditionVariable'
+        flag = child(held, 'Variable')
+        assert _property(flag, 'Value')['value'] == 0
+        op = child(held, 'Operator')
+        assert next((p['value']['value'] for p in op['properties']
+                     if p['property_name']=='OperatorType'), 0) == 0
+        assert _property(child(op, 'Variable'), 'Value')['value'] == 1
+        writer, = [o for o in objects if o['id'] in live and o['class'] == 'TGDDescriptorModifieVariableInteger'
+                   and child(o, 'Variable1')['id'] == flag['id']]
+        assert _property(writer, 'Value')['value'] == 1
+        seq, = [o for o in objects if o['id'] in live and o['class'] == 'TGDDescriptorSequential'
+                and any(x['object_id'] == writer['id'] for x in _property(o, 'SubActions')['items'])]
+        wait, set_flag = _property(seq, 'SubActions')['items']
+        assert set_flag['object_id'] == writer['id']
+        ownership(child(objects[wait['object_id']], 'Condition'), point, side)
+
     report = {}
     for unit, orders in rules.items():
         labels = ['AGFW_Intercept_' + unit + '_' + rule['zone'] for rule in orders]
         selectors = [x for x in objects if x['id'] in live and x['class'] == 'TGDDescriptorIfThenElse'
-                     and child(x, 'Condition')['class'] == 'TGDConditionDetectUnitDansDetecteur'
-                     and zone(child(x, 'Condition')) == labels[0]]
+                     and parts(child(x, 'Condition'))
+                     and parts(child(x, 'Condition'))[0]['class'] == 'TGDConditionDetectUnitDansDetecteur'
+                     and zone(parts(child(x, 'Condition'))[0]) == labels[0]]
         assert selectors, unit
         cases = 0
         for selector in selectors:
             group = None
-            for active in product([False, True], repeat=len(labels)):
+            points = sorted({o['after_loss'] for o in orders if 'after_loss' in o})
+            for bits in product([False, True], repeat=len(labels)+2*len(points)):
+                seen = dict(zip(points, bits[len(labels):]))
+                enemy = dict(zip(points, bits[len(labels)+len(points):]))
+                active = [on and ('after_loss' not in rule or
+                                  (seen[rule['after_loss']] and enemy[rule['after_loss']]))
+                          for on, rule in zip(bits, orders)]
                 current = selector
                 selected = None
                 for index, label in enumerate(labels):
-                    condition = child(current, 'Condition')
+                    condition, *extra = parts(child(current, 'Condition'))
+                    if point := orders[index].get('after_loss'):
+                        assert len(extra) == 2
+                        if not any(bits):
+                            validate_loss(*extra, point, sides[unit])
+                    else:
+                        assert not extra
                     assert zone(condition) == label
                     tag = child(condition, 'Detecteur')
                     assert _property(tag, 'GameDesignAddonId')['value_hex'] == expected[label]['guid']
@@ -87,8 +198,7 @@ def check(package):
                         destination, = _property(action, 'Positions')['items']
                         selected = targets[paths[destination['object_id']].split('/')[-1]]
                         actual = child(action, 'Group')['id']
-                        if unit in grouped:
-                            assert membership[actual] == grouped[unit]
+                        assert membership[actual] == grouped[unit], (unit, actual)
                         if group is None:
                             group = actual
                         assert group == actual
@@ -99,7 +209,9 @@ def check(package):
                                                 'TGDDescriptorIfThenElse')
                 assert selected == next((r['target'] for r, found in zip(orders, active) if found), None)
                 cases += 1
-        report[unit] = dict(selectors=len(selectors), cases=cases, members=grouped.get(unit), priority=labels)
+        report[unit] = dict(selectors=len(selectors), cases=cases, members=grouped.get(unit),
+                            possible_arrivals=sorted(m for m, lead in joined.items() if lead == unit),
+                            priority=labels)
     return report
 
 

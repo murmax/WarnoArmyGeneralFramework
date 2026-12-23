@@ -268,7 +268,21 @@ def production_script_contract(graph, compiled, reachable):
             if group.get('member_ai'):
                 require(mission['class'] == 'TGDDescriptorSimultaneous'
                         and len(actions(mission)) == len(group['battalions']),
-                        'AI production must issue one mission per member')
+                        'AI production must dispatch each member once')
+                links = compiled["campaign"].get("ai_policy", {}).get("attach_to", {})
+                for member, dispatch in zip(group["battalions"], actions(mission)):
+                    node = objects[dispatch["object_id"]]
+                    joined = node["class"] == "TGDDescriptorAddUnitGroupListToUnitGroup"
+                    require(joined == (member in links), "AI join outside its production card")
+                    if joined:
+                        sources = field(node, "ListGroupSource")["items"]
+                        require(len(sources) == 1, "AI join must append one arrival")
+                        handle = target(sources[0], "TGDVariableUnitGroup")["id"]
+                        expected = group["unit_exports"][group["battalions"].index(member)]
+                        exports = {field(objects[i], "TypeUnit")["value"].rsplit("/", 1)[-1]
+                                   for i in reachable if objects[i]["class"] == "TGDDescriptorCreateUnitOnPosition"
+                                   and field(objects[i], "Group")["object_id"] == handle}
+                        require(exports == {expected}, "AI join must follow its own spawn")
             else:
                 require(mission['class'] in {'TGDDescriptorSimultaneous','TGDDescriptorSequential', 'TGDDescriptorStrategicDefend',
                                              'TGDDescriptorStrategicMoveAndAttack'},

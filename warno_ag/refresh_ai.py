@@ -1,10 +1,12 @@
 """Per-turn, nonblocking strategic missions using native ownership selectors."""
 import copy
-from .ai_control import mission_cooperates
+from .ai_control import mission_cooperates, recovery_target, objective_radii
 
 
 def battle_profile(policy,side,turn,defensive=False):
-    """Native EStrategicBattleDescriptor: Default=0, Agressif=4."""
+    """Native EStrategicBattleDescriptor: Default=0, Agressif=4, MinorVictor=7."""
+    if not defensive and turn <= policy.get('require_win_until', {}).get(side, 0):
+        return 7
     return 4 if not defensive and turn<=policy.get('aggressive_until',{}).get(side,0) else 0
 
 
@@ -36,9 +38,12 @@ def scheduled_missions(group,order,side,members,compiled,*,add,prop,ref,boolean,
     progress={}
     watchers=[]
     retain=compiled['campaign']['ai_policy'].get('retain_route_progress',False)
-    for plan in [order,*changes] if retain else []:
-        if plan['type'] in {'defend','hold','reserve','support','air_support'}:continue
-        for target in plan.get('route',[plan['target']])[:-1]:
+    rules = compiled['campaign']['ai_policy'].get('interceptions', {})
+    observed = [rule['after_loss'] for m in members for rule in rules.get(m, []) if 'after_loss' in rule]
+    routes = [plan.get('route', [plan['target']])[:-1] for plan in [order, *changes]
+              if plan['type'] not in {'defend','hold','reserve','support','air_support'}]
+    if retain:
+        for target in [*observed, *(p for route in routes for p in route)]:
             if target in progress:continue
             variable=add('TGDVariableInteger',[prop('TGDVariableInteger','Value',integer(0))])
             progress[target]=variable
@@ -62,6 +67,10 @@ def scheduled_missions(group,order,side,members,compiled,*,add,prop,ref,boolean,
                 if radius is not None:
                     attack_radius = radius
                     waypoint_radius = min(waypoint_radius, radius)
+            attack_radius, waypoint_radius = objective_radii(
+                compiled['campaign']['ai_policy'], target, attack_radius, waypoint_radius)
+            limits = compiled['campaign']['ai_policy'].get('engagement_limits_gru', {})
+            attack_radius = min([attack_radius] + [limits[m] for m in members if m in limits])
             remaining=route[route.index(target):] if continuous and not defensive else [target]
             properties=[prop(cls,'Blocking',boolean(False)),prop(cls,'Group',ref(group,'TGDVariableUnitGroup')),
                 prop(cls,'ExecuteOnlyOnIAActivated',boolean(False)),prop(cls,'OrderCancelable',boolean(True)),
@@ -108,7 +117,6 @@ def scheduled_missions(group,order,side,members,compiled,*,add,prop,ref,boolean,
     # Cuba's circular detectors compare the opposing camp count against one.
     # Share predicates, never latch the outcome: an evacuated sector releases the reserve.
     responses = []
-    rules = compiled['campaign']['ai_policy'].get('interceptions', {})
     for member in sorted(members):
         for rule in rules.get(member, []):
             zone = detectors['AGFW_Intercept_' + member + '_' + rule['zone']]
@@ -123,31 +131,59 @@ def scheduled_missions(group,order,side,members,compiled,*,add,prop,ref,boolean,
                 prop(cls, 'ComparaisonNbUnits', ref(cmp, 'TGDOperatorIntegerCompare')),
                 prop(cls, 'Detecteur', ref(zone, 'TGDTagDetecteur')),
                 prop(cls, 'Contrainte', ref(team, 'TGDContrainteOnUnitTeam'))])
-            responses.append((condition, rule['target']))
+            if point := rule.get('after_loss'):
+                # Initial enemy control alone is not a reversal.
+                compare = add('TGDOperatorIntegerCompare', [prop('TGDOperatorIntegerCompare','Value',integer(1))])
+                held = add('TGDConditionVariable', [
+                    prop('TGDConditionVariable', 'Variable', ref(progress[point], 'TGDVariableInteger')),
+                    prop('TGDConditionVariable', 'Operator', ref(compare, 'TGDOperatorIntegerCompare'))])
+                opponent = 'pact' if side == 'nato' else 'nato'
+                condition = add('TGDConditionAnd', [prop('TGDConditionAnd','SousConditions',listref([
+                    ref(condition, cls), ref(held, 'TGDConditionVariable'),
+                    ref(owner(point, opponent), 'TGDConditionPositionInInfluenceMap')]))])
+                cls = 'TGDConditionAnd'
+            responses.append((condition, cls, rule['target']))
+    def phase_action(turn):
+        # Last eligible phase wins. Evaluate current control, not the route
+        # latches, so a lost junction cancels a premature advance.
+        gated = []
+        fallback = order
+        for plan in reversed(changes):
+            if plan['from_turn'] > turn:
+                continue
+            points = list(plan.get('require_control', []))
+            if plan['type'] == order['type'] == 'support' and plan['target'] not in points:
+                points.append(plan['target'])
+            if not points:
+                fallback = plan
+                break
+            gated.append((plan, points))
+        action, kind = one(fallback, turn)
+        for plan, points in reversed(gated):
+            checks = [ref(owner(point, side), 'TGDConditionPositionInInfluenceMap') for point in points]
+            condition = checks[0]
+            if len(checks) > 1:
+                both = add('TGDConditionAnd', [prop('TGDConditionAnd', 'SousConditions', listref(checks))])
+                condition = ref(both, 'TGDConditionAnd')
+            advance, advance_kind = one(plan, turn)
+            action = add('TGDDescriptorIfThenElse', [
+                prop('TGDDescriptorIfThenElse', 'Condition', condition),
+                prop('TGDDescriptorIfThenElse', 'EffetIfTrue', ref(advance, advance_kind)),
+                prop('TGDDescriptorIfThenElse', 'EffetIfFalse', ref(action, kind))])
+            kind = 'TGDDescriptorIfThenElse'
+        return action, kind
+
     branches=[]
     for turn in range(order.get('start_turn',1),compiled['campaign']['turns']+1):
-        plan=order
-        for phase in changes:
-            if phase['from_turn']<=turn:plan=phase
-        action,kind=one(plan,turn)
-        # A forward support phase is a relocation behind the line. Never
-        # send artillery into a hostile waypoint merely because a date passed.
-        if plan is not order and plan['type'] == order['type'] == 'support':
-            fallback, fallback_kind = one(order, turn)
-            action = add('TGDDescriptorIfThenElse', [
-                prop('TGDDescriptorIfThenElse', 'Condition',
-                     ref(owner(plan['target'], side), 'TGDConditionPositionInInfluenceMap')),
-                prop('TGDDescriptorIfThenElse', 'EffetIfTrue', ref(action, kind)),
-                prop('TGDDescriptorIfThenElse', 'EffetIfFalse', ref(fallback, fallback_kind))])
-            kind = 'TGDDescriptorIfThenElse'
-        for condition, target in reversed(responses):
+        action, kind = phase_action(turn)
+        for condition, predicate, target in reversed(responses):
             intercept, intercept_kind = one({'type': 'counterattack', 'target': target}, turn)
             action = add('TGDDescriptorIfThenElse', [
-                prop('TGDDescriptorIfThenElse', 'Condition', ref(condition, 'TGDConditionDetectUnitDansDetecteur')),
+                prop('TGDDescriptorIfThenElse', 'Condition', ref(condition, predicate)),
                 prop('TGDDescriptorIfThenElse', 'EffetIfTrue', ref(intercept, intercept_kind)),
                 prop('TGDDescriptorIfThenElse', 'EffetIfFalse', ref(action, kind))])
             kind = 'TGDDescriptorIfThenElse'
-        recapture = compiled['campaign']['ai_policy'].get('recapture_if_lost', {}).get(side)
+        recapture = recovery_target(compiled['campaign']['ai_policy'], side, members)
         if recapture:
             recovery, recovery_kind = one({'type': 'counterattack', 'target': recapture,
                                            'route': [recapture]}, turn)
@@ -205,11 +241,13 @@ def validate_refresh_profiles(graph,compiled):
         for i in reach:
             mission=objects[i]
             if mission['class'] not in mission_classes:continue
-            expected=4 if (mission['class']=='TGDDescriptorStrategicMoveAndAttack' and
-                turn<=compiled['campaign']['ai_policy'].get('aggressive_until',{}).get(side,0)) else 0
+            expected = battle_profile(compiled['campaign']['ai_policy'], side, turn,
+                                      mission['class']=='TGDDescriptorStrategicDefend')
             if _property(mission,'StartBattleDescriptorType')['value']!=expected:
                 raise ValueError('AI battle profile crosses its coalition/turn/mission boundary')
-            if i not in checked:counts['aggressive' if expected==4 else 'default']+=1
+            if i not in checked:
+                profile = {0:'default', 4:'aggressive', 7:'require_win'}[expected]
+                counts[profile] = counts.get(profile, 0) + 1
             checked.add(i)
     missions={o['id'] for o in objects if o['id'] in active and o['class'] in mission_classes}
     if checked!=missions:raise ValueError('AI battle profile lacks dated mission coverage')

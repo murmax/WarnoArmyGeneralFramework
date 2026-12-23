@@ -140,7 +140,9 @@ Older `definition: {catalog: ...}` needs an authored profile.battalion_catalog e
 | `visual` | `{unit: tactical_ID}` from units.csv; appearance does not inherit roster/gameplay |
 | `icon` | Optional for ground/helicopter: Infantry, apc, ifv, Armor, Armor_heavy, HQ, reco, AA, AT, hel, howitzer, mlrs, assault. Omit for airplanes; aircraft_role selects the icon |
 | `aircraft_role` | Required for airplane only: fighter, bomber, sead |
-| `support` | Optional `{kind: air_defence/artillery, radius_ap: number}` |
+| `support` | Optional `{kind: air_defence/direct_aa/artillery, radius_ap: number}` |
+
+For mechanized auxiliary support, `air_defence` uses strategic interception with a deploy order. `direct_aa` keeps the AA icon and uses the ordinary auxiliary battle slot and battle support radius. It cannot deploy an interception zone. Artillery keeps its own slot. Neither option adds a new slot to the engine.
 
 Airplane requires air_support; its icon follows aircraft_role. Fighter rosters need registered fighters, bomber accepts bombers/AT aircraft, SEAD needs SEAD tags; aircraft packs have no transport.
 
@@ -266,6 +268,16 @@ Route has 1–11 distinct known targets, ends with target; a multi-point route i
 
 **Additional 1.1.1 options:** `cooperate_by_side` is an optional `{nato: boolean, pact: boolean}` mapping that overrides `cooperate` only for the specified sides. `recapture_if_lost` maps a scripted side to an existing flag ID, for example `{nato: kacha_beach}`. It requires `refresh_each_turn: true` and cannot name a side in `native_controller_sides`. On the side's AI turns, eligible ground missions target the lost objective; normal plans resume after ownership is restored. It does not issue orders to human-controlled armies.
 
+For refreshed missions, the following optional settings refine the assignments.
+
+* `objective_radius_gru` caps waypoint tolerance at a named objective in GRU. Engagement range stays unchanged. A small cap helps a group move onto a flag. Each route suffix takes the cap of its first point.
+* `recapture_units` narrows `recapture_if_lost` to a nonempty roster per side. One listed member assigns its whole formation. Without a roster, every scripted group on that side can respond.
+* `engagement_limits_gru` caps the engagement radius by battalion. Shared orders use the smallest applicable limit.
+* An interception rule may include `after_loss` naming a flag or waypoint with `retain_route_progress` enabled. The formation reacts only after its side has held the point, the enemy now controls it and enemy units are in the detection zone. Initial enemy control does not trigger a withdrawal.
+* `attach_to` maps an arriving combat battalion to the battalion whose attack orders it will follow. Both need member-level production orders. They must share a card or the leader must arrive unconditionally on an earlier turn. Attachments follow the leader's route and phase orders. Separate response rules, chains and cycles are rejected. Each arrival joins once, inside the existing AI-only spawn branch. A shared order does not guarantee every member can enter a particular battle. Action points and the game's battle slots still apply.
+
+In `victory`, `summary_only: true` presents the result slide alone. `native_result: true` selects the standard campaign result screen (reason 1). The engine grades the point ratio, so check both clients' results at the deadline as well as after a capture. Both settings default to false.
+
 Required inside the optional block: attack_radius and cooperate. Retain a working policy while changing one coordinated option set at a time. Inspect actual missions in play; valid settings do not guarantee desired AI maneuvers.
 
 | Field | Constraint / meaning |
@@ -276,6 +288,7 @@ Required inside the optional block: attack_radius and cooperate. Retain a workin
 | continuous_route | Boolean, requires refresh; retain remaining route positions together |
 | retain_route_progress | Boolean, requires continuous; latch secured intermediate positions, final target remains live |
 | aggressive_until | Side→turn mapping, each 1…turns; requires refresh. Agressif mission battle profile until cutoff, then Default |
+| require_win_until | Side→turn. Use MinorVictor for offensive missions through this turn, then Default. Requires refresh and excludes aggressive_until on the same side |
 | phase_orders | Battalion ID→ordered phase list |
 | native_strategies | Side→attacker/defender, sets stock strategic roles |
 | native_controller_sides | Unique nato/pact list; native control instead of private missions |
@@ -288,7 +301,7 @@ Required inside the optional block: attack_radius and cooperate. Retain a workin
 
 The four cell radii are supplied **together**, require refresh and continuous routes, and use the installed native unit conversion. Transit waypoints require them. Legacy waypoint tolerance is 707 GRU. Agressif is mission-scoped; it does not globally force native battle acceptance.
 
-Each phase requires from_turn, type, target; optional route. Turns strictly increase within a battalion and are inside campaign duration. Types/targets follow section 6. Native-controlled formations execute private missions only when listed as exceptions; other source orders can remain as author intent but are not private runtime missions.
+Each phase requires from_turn, type and target. Optional route and require_control are lists of points. With refresh enabled, require_control checks current friendly influence on every listed point each turn. The latest eligible phase wins. Forward support orders also require control of the destination. If none qualify the original order applies. Turns strictly increase within a battalion and are inside campaign duration. Types/targets follow section 6. Native-controlled formations execute private missions only when listed as exceptions; other source orders can remain as author intent but are not private runtime missions.
 
 ## 8. production.yaml
 

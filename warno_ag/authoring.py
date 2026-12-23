@@ -1054,7 +1054,7 @@ def compile_campaign(source, profile_path, destination=None):
     if 'ai_policy' in campaign:
         policy = campaign['ai_policy']
         from .ai_distances import FIELDS as distance_fields
-        _exact(policy, {'attack_radius', 'cooperate'}, 'campaign.ai_policy',optional={'refresh_each_turn','phase_orders','defensive_radius_gru','interceptions','continuous_route','retain_route_progress','aggressive_until','transit_waypoints','native_controller_sides','scripted_exceptions','native_strategies','recapture_if_lost','cooperate_by_side'}|distance_fields)
+        _exact(policy, {'attack_radius', 'cooperate'}, 'campaign.ai_policy',optional={'refresh_each_turn','phase_orders','defensive_radius_gru','interceptions','continuous_route','retain_route_progress','aggressive_until','transit_waypoints','native_controller_sides','scripted_exceptions','native_strategies','recapture_if_lost','recapture_units','objective_radius_gru','cooperate_by_side','attach_to','engagement_limits_gru','require_win_until'}|distance_fields)
         if type(policy['attack_radius']) is not int or not 530 <= policy['attack_radius'] <= 2120 or type(policy['cooperate']) is not bool:
             raise ValueError('Invalid campaign AI attack policy')
         cooperation = policy.get('cooperate_by_side', {})
@@ -1097,12 +1097,23 @@ def compile_campaign(source, profile_path, destination=None):
                 or type(turn) is not int or not 1<=turn<=campaign['turns'] for side,turn in aggression.items())
                 or aggression and not policy.get('refresh_each_turn')):
             raise ValueError('AI aggressive_until needs side-specific dated refresh plans')
+        careful = policy.get('require_win_until', {})
+        if (not isinstance(careful, dict) or any(
+                side not in SIDES or side in aggression or type(turn) is not int
+                or not 1 <= turn <= campaign['turns'] for side, turn in careful.items())
+                or careful and not policy.get('refresh_each_turn')):
+            raise ValueError('AI require_win_until needs dated missions without overlapping aggression')
         local_radius = policy.get('defensive_radius_gru', {})
         if (not isinstance(local_radius, dict) or any(
                 side not in SIDES or type(radius) is not int or not 1 <= radius <= policy['attack_radius']
                 for side, radius in local_radius.items()) or local_radius and (
                     not policy.get('refresh_each_turn') or 'attack_radius_cells' in policy)):
             raise ValueError('Defensive radii need refreshed GRU missions and a valid side')
+        limits = policy.get('engagement_limits_gru', {})
+        if (not isinstance(limits, dict) or limits and not policy.get('refresh_each_turn')
+                or any(member not in battalion_by_id or type(radius) is not int
+                       or not 1 <= radius <= policy['attack_radius'] for member, radius in limits.items())):
+            raise ValueError('AI engagement limits require valid units and positive GRU radii')
         responses = policy.get('interceptions', {})
         if not isinstance(responses, dict) or (responses and not policy.get('refresh_each_turn')):
             raise ValueError('Interceptions require refreshed scripted missions')
@@ -1112,7 +1123,10 @@ def compile_campaign(source, profile_path, destination=None):
                 raise ValueError('Interception requires an authored scripted battalion')
             seen = set()
             for rule in rules:
-                _exact(rule, {'zone', 'radius_gru', 'target'}, 'AI interception')
+                _exact(rule, {'zone', 'radius_gru', 'target'}, 'AI interception', optional={'after_loss'})
+                if 'after_loss' in rule and (rule['after_loss'] not in target_ids
+                        or not policy.get('retain_route_progress')):
+                    raise ValueError('AI loss response needs retained ownership of a known position')
                 if (rule['zone'] not in target_ids or rule['target'] not in target_ids
                         or rule['zone'] in seen or type(rule['radius_gru']) is not int
                         or not 1 <= rule['radius_gru'] <= 32768):
@@ -1125,13 +1139,33 @@ def compile_campaign(source, profile_path, destination=None):
                 or recapture and not policy.get('refresh_each_turn')
                 or set(recapture) & set(policy.get('native_controller_sides', []))):
             raise ValueError('AI recapture requires authored flags and refreshed scripted coalition control')
+        responders = policy.get('recapture_units', {})
+        if not isinstance(responders, dict):
+            raise ValueError('AI recapture_units must map coalitions to battalions')
+        for side, roster in responders.items():
+            if (side not in recapture or not isinstance(roster, list) or not roster
+                    or any(not isinstance(member, str) or member not in battalion_by_id
+                           or battalion_by_id[member]['side'] != side for member in roster)
+                    or len(set(roster)) != len(roster)):
+                raise ValueError('Invalid AI recapture roster for ' + str(side))
+        tolerances = policy.get('objective_radius_gru', {})
+        if (not isinstance(tolerances, dict) or tolerances and not policy.get('refresh_each_turn')
+                or any(flag not in target_ids or type(value) is not int or not 1 <= value <= 707
+                       for flag, value in tolerances.items())):
+            raise ValueError('AI objective radii need known targets and a positive GRU tolerance up to 707')
         if not isinstance(phases,dict) or any(key not in battalion_by_id for key in phases):
             raise ValueError('AI phase_orders references an unknown battalion')
         for changes in phases.values():
             if not isinstance(changes,list) or not changes:raise ValueError('AI phases need ordered turn plans')
             previous=0
             for phase in changes:
-                _exact(phase,{'from_turn','type','target'},'AI phase',optional={'route'})
+                _exact(phase,{'from_turn','type','target'},'AI phase',optional={'route','require_control'})
+                required = phase.get('require_control', [])
+                if 'require_control' in phase and (
+                        not policy.get('refresh_each_turn') or not isinstance(required, list) or not required
+                        or any(not isinstance(point, str) or point not in target_ids for point in required)
+                        or len(set(required)) != len(required)):
+                    raise ValueError('AI phase requires a nonempty list of distinct known points')
                 route=phase.get('route',[phase['target']])
                 if (type(phase['from_turn']) is not int or not previous<phase['from_turn']<=campaign['turns']
                         or phase['type'] not in AI_ORDERS or phase['target'] not in target_ids
@@ -1139,9 +1173,14 @@ def compile_campaign(source, profile_path, destination=None):
                         or any(x not in target_ids for x in route)):
                     raise ValueError('Invalid AI phase turn, type or route')
                 previous=phase['from_turn']
+        from .ai_control import validate_attachments
+        validate_attachments(policy, production)
     if 'victory' in campaign:
         policy = campaign['victory']
-        _exact(policy, {'nato_capture', 'pact_capture', 'time_limit'}, 'campaign.victory', optional={'pact_capture_immediate'})
+        _exact(policy, {'nato_capture', 'pact_capture', 'time_limit'}, 'campaign.victory', optional={'pact_capture_immediate', 'native_result', 'summary_only'})
+        for setting in ('native_result', 'summary_only'):
+            if setting in policy and type(policy[setting]) is not bool:
+                raise ValueError(setting + ' must be boolean')
         if type(policy.get('pact_capture_immediate', True)) is not bool:
             raise ValueError('pact_capture_immediate must be boolean')
         if policy['nato_capture'] not in flag_ids or policy['pact_capture'] not in flag_ids or policy['nato_capture'] == policy['pact_capture'] or policy['time_limit'] not in ('draw','nato','pact'):
@@ -1187,7 +1226,7 @@ def compile_campaign(source, profile_path, destination=None):
         **({'cinematics': cinematics} if cinematics is not None else {}),
         "ai": {"orders": [order_by_unit[row["id"]] for row in resolved_deployments]},
         "adapter": {
-            "ai_mission_version": 7 if 'attack_radius_cells' in campaign.get('ai_policy',{}) else 6 if (campaign.get('ai_policy',{}).get('retain_route_progress') or campaign.get('ai_policy',{}).get('aggressive_until')) else 5 if campaign.get('ai_policy',{}).get('continuous_route') else 4 if campaign.get('ai_policy',{}).get('refresh_each_turn') else 3 if 'ai_policy' in campaign else 2,
+            "ai_mission_version": 7 if 'attack_radius_cells' in campaign.get('ai_policy',{}) else 6 if (campaign.get('ai_policy',{}).get('retain_route_progress') or campaign.get('ai_policy',{}).get('aggressive_until') or campaign.get('ai_policy',{}).get('require_win_until')) else 5 if campaign.get('ai_policy',{}).get('continuous_route') else 4 if campaign.get('ai_policy',{}).get('refresh_each_turn') else 3 if 'ai_policy' in campaign else 2,
             **({'ai_startup_version':2} if 'ai_policy' in campaign else {}),
             **({'frozen_lifecycle_version': 5 if 'frozen_turn_refresh_delay' in profile else 4}
                if dynamic and any(row['frozen_turns'] for row in resolved_deployments) else {}),
@@ -1217,7 +1256,7 @@ def compile_campaign(source, profile_path, destination=None):
         "initial_battalions": side_counts, "flags": len(resolved_flags),
         "influence_sources": len(resolved_influence), "labels": len(resolved_labels),
         "reinforcements": len(resolved_reinforcements), "events": len(resolved_events),
-        **({'intro_slides': 8, 'ending_variants': 18} if cinematics is not None else {}),
+        **({'intro_slides': 8, 'ending_variants': 6 if campaign.get('victory', {}).get('summary_only') else 18} if cinematics is not None else {}),
         "production_groups": len(production["groups"]),
         "production_ai_groups": len(directed_production),
         "ai_orders": len(order_by_unit),

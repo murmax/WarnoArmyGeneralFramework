@@ -3,7 +3,6 @@ import argparse
 from collections import Counter
 import itertools
 import json
-import re
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -30,21 +29,58 @@ def profile(graph):
                 aa_deploy_orders=sum(o['class'] == 'TGDDescriptorLaunchFortifyAntiAir' for o in objects))
 
 
-def aviation(package):
-    source = package/'candidate/GameData/Generated/Gameplay/Unit/Strategic/Units.ndf'
-    radii, planes = [], 0
-    for block in source.read_text(encoding="utf-8").split("export Descriptor_Unit_AGF_")[1:]:
-        if "FortifyAntiAir" in block or "AirDenyRadiusInAPCase" in block:
-            assert "EOrderType/FortifyAntiAir" in block and "Role/AuxiliarySupport" in block
-            radius = float(re.search(r"AirDenyRadiusInAPCase = ([0-9.]+)", block)[1])
-            assert radius > 0
-            radii.append(radius)
-        if "Role/AirSupport" in block:
-            assert "BattleSupportRadiusInAPCase = -1.0" in block
-            assert "CanBeInitialTarget = False" in block
-            planes += 1
-    assert planes == 8 and len(radii) == 5, (planes, radii)
-    return dict(air_support=planes, ground_aa_radii=sorted(radii))
+def aviation(package, game):
+    import zipfile
+    with zipfile.ZipFile(game/'Mods/ModData/base.zip') as archive:
+        tactical = archive.read('GameData/Generated/Gameplay/TacticalUnits.ndf').decode()
+        combat = archive.read('GameData/Gameplay/Constantes/Strategic/AutoresolveConstantes.ndf').decode()
+    check = combat.split('private NoAAAdvantage is', 1)[1].split('TagToCheckAgainst =', 1)[1].split(']', 1)[0]
+    tags = ('Canon_AA', 'Canon_AA_Standard')
+    assert all("'" + tag + "'" in check for tag in tags)
+    weapons = {}
+    compiled = json.loads((package/'compiled/campaign.compiled.json').read_bytes())
+    graph = decode((package/'candidate/Gen/NDF/GFX/Pawn.txn').read_bytes())[1]
+    ids = {path: i for i, path in graph['exports'].items()}
+    objects = graph['objects']
+    wings = {row['battalion'] for row in compiled['aviation']['wings']}
+    planes, batteries = {}, {}
+    for unit in compiled['battalions']:
+        key = unit['id']
+        pawn = objects[ids['$/GFX/Pawn/' + unit['unit_export']]]
+        modules = [objects[x['object_id']] for x in values(pawn)['ModulesDescriptors']['items']
+                   if 'object_id' in x]
+        def module(kind):
+            obj, = [m for m in modules if m['class'] == kind]
+            return values(obj)
+        battle = module('TStrategicBattleModuleDescriptor')
+        strategy = unit['oob']['strategic']
+        support = strategy.get('support', {})
+        role = battle.get('BattleRole', {}).get('value', 0)
+        assert 'AirDenyRadiusInAPCase' not in battle, key
+        if key in wings:
+            assert role == 2 and battle['BattleSupportRadiusInAPCase']['value'] == -1
+            assert not battle.get('CanBeInitialTarget', {}).get('value', False)
+            assert any(m['class'] == 'TStrategicAerialModuleDescriptor' for m in modules)
+            planes[key] = strategy['aircraft_role']
+        if support.get('kind') == 'direct_aa':
+            assert role == 1
+            orders = module('TOrderableModuleDescriptor')['UnlockableOrders']['items']
+            assert [v['value'] for v in orders] == [23]
+            assert 'AntiAir' not in {v['value'] for v in module('TTagsModuleDescriptor')['TagSet']['items']}
+            radius = battle['BattleSupportRadiusInAPCase']['value']
+            assert radius == support['radius_ap']
+            batteries[key] = radius
+            units = {pack['signature']['unit'].split('/')[-1] for c in unit['oob']['companies']
+                     for platoon in c['platoons'] for pack in platoon['packs'] if pack['count'] > 0}
+            weapons[key] = []
+            for name in sorted(units):
+                start = tactical.index(name + " is TEntityDescriptor")
+                end = tactical.find("Descriptor_Unit_", start + len(name))
+                if all('"' + tag + '"' in tactical[start:end] for tag in tags):
+                    weapons[key].append(name)
+            assert weapons[key], key
+    assert len(planes) == len(wings) == 8 and len(batteries) == 5
+    return dict(air_support=planes, configured_aa_radii=batteries, autoresolve_aa=weapons)
 
 
 def dates(graph):
@@ -105,6 +141,6 @@ if __name__ == '__main__':
     kacha = decode(script.read_bytes())[1]
     reference, actual = profile(cuba), profile(kacha)
     assert reference['roles'] == actual['roles'] == {'nato': 1, 'pact': 2}
-    assert actual['aa_deploy_orders'] > 0
-    print(json.dumps(dict(cuba=reference, kacha=actual, aviation=aviation(args.package),
+    assert actual['aa_deploy_orders'] == 0 and reference['aa_deploy_orders'] > 0
+    print(json.dumps(dict(cuba=reference, kacha=actual, aviation=aviation(args.package, args.game),
                           ai_turn_gates_before_territory_checks=dates(kacha)), indent=2))
