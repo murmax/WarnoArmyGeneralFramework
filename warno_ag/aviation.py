@@ -4,11 +4,19 @@ import hashlib
 import re
 
 
+def needs_wing_group(aviation, wing):
+    """Cuba Libre leaves routine air spawns outside scripted unit groups."""
+    return (not aviation.get('free_wings') or bool(wing.get('loss_budget'))
+            or ('withdraw_turn' in wing and aviation.get('withdrawal_version') != 2))
+
+
 def compile_aviation(document, campaign, battalions, events, bounds):
     from .authoring import _exact, _guid, _identifier, _point, _side
     from .pawn import visual_base
 
-    _exact(document, {'schema', 'airfields', 'wings'}, 'aviation')
+    _exact(document, {'schema', 'airfields', 'wings'}, 'aviation', optional={'free_wings'})
+    if type(document.get('free_wings', False)) is not bool:
+        raise ValueError('aviation.free_wings must be boolean')
     if type(document['schema']) is not int or document['schema'] != 1:
         raise ValueError('Unsupported aviation schema')
     if not isinstance(document['airfields'], list) or not isinstance(document['wings'], list):
@@ -87,6 +95,7 @@ def compile_aviation(document, campaign, battalions, events, bounds):
     if unbound:
         raise ValueError('Aviation contains unbound aircraft: ' + ', '.join(unbound))
     return {'airfields': list(airfields.values()), 'wings': wings,
+            **({'free_wings': True} if document.get('free_wings') else {}),
             **({'withdrawal_version':2} if any('withdraw_turn' in w for w in wings) else {})}
 
 

@@ -1054,7 +1054,7 @@ def compile_campaign(source, profile_path, destination=None):
     if 'ai_policy' in campaign:
         policy = campaign['ai_policy']
         from .ai_distances import FIELDS as distance_fields
-        _exact(policy, {'attack_radius', 'cooperate'}, 'campaign.ai_policy',optional={'refresh_each_turn','phase_orders','defensive_radius_gru','interceptions','continuous_route','retain_route_progress','aggressive_until','transit_waypoints','native_controller_sides','scripted_exceptions','native_strategies','recapture_if_lost','recapture_units','objective_radius_gru','cooperate_by_side','attach_to','engagement_limits_gru','require_win_until'}|distance_fields)
+        _exact(policy, {'attack_radius', 'cooperate'}, 'campaign.ai_policy',optional={'refresh_each_turn','phase_orders','defensive_radius_gru','interceptions','continuous_route','retain_route_progress','aggressive_until','transit_waypoints','native_controller_sides','scripted_exceptions','native_strategies','recapture_if_lost','recapture_units','objective_radius_gru','cooperate_by_side','attach_to','engagement_limits_gru','require_win_until','regimental_attacks'}|distance_fields)
         if type(policy['attack_radius']) is not int or not 530 <= policy['attack_radius'] <= 2120 or type(policy['cooperate']) is not bool:
             raise ValueError('Invalid campaign AI attack policy')
         cooperation = policy.get('cooperate_by_side', {})

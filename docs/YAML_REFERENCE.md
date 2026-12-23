@@ -274,7 +274,8 @@ For refreshed missions, the following optional settings refine the assignments.
 * `recapture_units` narrows `recapture_if_lost` to a nonempty roster per side. One listed member assigns its whole formation. Without a roster, every scripted group on that side can respond.
 * `engagement_limits_gru` caps the engagement radius by battalion. Shared orders use the smallest applicable limit.
 * An interception rule may include `after_loss` naming a flag or waypoint with `retain_route_progress` enabled. The formation reacts only after its side has held the point, the enemy now controls it and enemy units are in the detection zone. Initial enemy control does not trigger a withdrawal.
-* `attach_to` maps an arriving combat battalion to the battalion whose attack orders it will follow. Both need member-level production orders. They must share a card or the leader must arrive unconditionally on an earlier turn. Attachments follow the leader's route and phase orders. Separate response rules, chains and cycles are rejected. Each arrival joins once, inside the existing AI-only spawn branch. A shared order does not guarantee every member can enter a particular battle. Action points and the game's battle slots still apply.
+* `regimental_attacks` lists commanders from the values of `attach_to`. Their MoveAndAttack orders use the native UseOnlyUnitInMissionToAttack flag. Defend orders retain the coalition cooperation setting. Include artillery and auxiliary units in the same group if they are expected to follow the attack.
+* `attach_to` maps an arriving combat or support battalion to the battalion whose attack orders it will follow. Both need member-level production orders. They must share a card or the leader must arrive unconditionally on an earlier turn. Attachments follow the leader's route and phase orders. Separate response rules, chains and cycles are rejected. Each arrival joins once, inside the existing AI-only spawn branch. A shared order does not guarantee every member can enter a particular battle. Action points and the game's battle slots still apply.
 
 In `victory`, `summary_only: true` presents the result slide alone. `native_result: true` selects the standard campaign result screen (reason 1). The engine grades the point ratio, so check both clients' results at the deadline as well as after a capture. Both settings default to false.
 
@@ -411,6 +412,8 @@ Kacha schedules difficulty at 1, SEAL at 2, Soviet air decision at 4. Moving a t
 Optional root: schema 1, airfields and wings. Every airplane battalion must be bound exactly once.
 
 Airfield requires id, side, country, position, name RU/EN. It provides an aviation parent/location, not an automatically captureable objective. Side/country visual base must be supported.
+
+Set `free_wings: true` at the root of aviation.yaml to spawn aircraft without a scripted unit group, following Cuba Libre. Arrival losses and older group-based withdrawals still retain their handles. This option does not force the AI to fly sorties.
 
 Wing requires battalion ID, airfield ID and available. Battalion is fully authored airplane/air_support and matches side. Optional initial_losses `{max_percent: integer_0…99}` and withdraw_turn integer inside campaign.
 

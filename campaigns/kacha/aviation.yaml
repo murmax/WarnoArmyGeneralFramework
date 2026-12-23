@@ -1,4 +1,5 @@
 schema: 1
+free_wings: true
 airfields:
 - id: carrier_group
   side: nato

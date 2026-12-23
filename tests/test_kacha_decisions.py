@@ -40,7 +40,7 @@ class KachaDecisions(unittest.TestCase):
         self.assertEqual(self.policy['native_strategies'], dict(nato='attacker', pact='defender'))
         self.assertTrue(mission_cooperates({'campaign': {'ai_policy': self.policy}}, 'nato'))
         for turn in range(1, 21):
-            self.assertEqual(battle_profile(self.policy, 'nato', turn), 7 if turn <= 3 else 0)
+            self.assertEqual(battle_profile(self.policy, 'nato', turn), 7 if turn <= 2 else 0)
             self.assertEqual(battle_profile(self.policy, 'pact', turn), 4)
             self.assertEqual(battle_profile(self.policy, 'pact', turn, True), 0)
             self.assertTrue(mission_cooperates({'campaign': {'ai_policy': self.policy}}, 'pact'))
@@ -78,8 +78,15 @@ class KachaDecisions(unittest.TestCase):
         self.assertTrue(all(r['after_loss']=='bakhchysarai' for r in rules))
         self.assertEqual(self.policy['phase_orders']['usmc_3_8'][-1]['target'], 'bakhchysarai')
         for suffix in ('', '_hard_nato', '_hard_pact'):
-            support = ['us_6_hq', 'us_8_hq', 'us_2md_hq'+suffix, 'usmc_supply'+suffix]
-            self.assertEqual(len({self.policy['phase_orders'][k][-1]['target'] for k in support}), 4)
+            support = ['us_2md_hq'+suffix, 'usmc_supply'+suffix]
+            self.assertEqual(len({self.policy['phase_orders'][k][-1]['target'] for k in support}), 2)
+        for commander, support in [('usmc_reserve', ['us_6_hq','usmc_artillery']),
+                                   ('usmc_1_8', ['us_8_hq','usmc_artillery_2']),
+                                   ('sov_91_1', ['sov_157_art1']),
+                                   ('sov_520_1', ['sov_157_art2'])]:
+            self.assertIn(commander, self.policy['regimental_attacks'])
+            for member in support:
+                self.assertEqual(links[member], commander)
 
     def test_direct_aa_preserves_legacy_mode(self):
         import uuid
@@ -107,17 +114,15 @@ class KachaDecisions(unittest.TestCase):
         self.assertIn('AirDenyRadiusInAPCase = 6.6', intercept)
         self.assertNotIn('BattleSupportRadiusInAPCase', intercept)
 
-    def test_hawk_variants_deploy_after_approach(self):
+    def test_hawk_variants_follow_eighth_regiment(self):
         groups = [g for g in self.production['groups'] if g['id'].startswith('us_turn5')]
         self.assertEqual(len(groups), 3)
         for group in groups:
             unit, = [u for u in group['battalions'] if u.startswith('usmc_aa')]
             approach = group['member_ai'][unit]
-            phase, follow = self.policy['phase_orders'][unit]
             self.assertEqual(approach, dict(type='support', target='landing_support'))
-            self.assertEqual(phase, dict(from_turn=group['turn'] + 1, type='support',
-                                         target='belbek_screen'))
-            self.assertEqual(follow['target'], 'sevastopol_north')
+            self.assertNotIn(unit, self.policy['phase_orders'])
+            self.assertEqual(self.policy['attach_to'][unit], 'usmc_1_8')
 
     def test_pact_exploits_only_after_securing_belbek(self):
         phases = self.policy['phase_orders']

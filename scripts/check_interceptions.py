@@ -60,7 +60,9 @@ def check(package):
                for g in _initial_operational_groups(compiled) for d in g['deployments']}
     # Reinforcement members enter via CreateUnitOnPosition, never the initial
     # collectors. Check the actual destination group for every spawn alternative.
-    production = {}
+    # Event choices (including the SEAL landing) have individual groups.
+    production = {b['unit_export']: [b['id']] for b in compiled['battalions']
+                  if b['oob']['strategic']['battle_role'] != 'air_support'}
     for entry in compiled.get('production', {}).get('groups', []):
         for unit, export in zip(entry['battalions'], entry['unit_exports']):
             production[export] = [unit] if entry.get('member_ai') else sorted(entry['battalions'])
@@ -90,6 +92,24 @@ def check(package):
             assert follower not in joined and follower != leader
             joined[follower] = leader
     assert joined == links, (joined, links)
+    policy = compiled['campaign']['ai_policy']
+    restricted = set(policy.get('regimental_attacks', []))
+    proved = set()
+    for mission in objects:
+        if mission['id'] not in live or mission['class'] not in (
+                'TGDDescriptorStrategicMoveAndAttack', 'TGDDescriptorStrategicDefend'):
+            continue
+        members = membership[child(mission, 'Group')['id']]
+        side = sides[members[0]]
+        closed = not policy.get('cooperate_by_side', {}).get(side, policy['cooperate'])
+        if mission['class'] == 'TGDDescriptorStrategicMoveAndAttack':
+            leaders = restricted.intersection(members)
+            closed |= bool(leaders)
+            proved.update(leaders)
+        actual = next((p['value']['value'] for p in mission['properties']
+                       if p['property_name']=='UseOnlyUnitInMissionToAttack'), False)
+        assert actual == closed, (members, actual, closed)
+    assert proved == restricted
 
     def parts(condition):
         if condition['class'] == 'TGDConditionAnd':
@@ -120,21 +140,23 @@ def check(package):
                 action = child(item, 'EffetIfTrue')
                 while action['class'] == 'TGDDescriptorIfThenElse':
                     action = child(action, 'EffetIfTrue')
-                if action['class'] != 'TGDDescriptorStrategicMoveAndAttack':
+                defending = phase['type'] == 'defend'
+                if action['class'] != ('TGDDescriptorStrategicDefend' if defending else 'TGDDescriptorStrategicMoveAndAttack'):
                     continue
                 group = child(action, 'Group')['id']
                 if unit not in membership.get(group, []):
                     continue
                 for pred, point in zip(predicates, required):
                     ownership(pred, point, sides[unit])
-                last = _property(action, 'Positions')['items'][-1]
+                last = _property(action, 'Position') if defending else _property(action, 'Positions')['items'][-1]
                 assert targets[paths[last['object_id']].split('/')[-1]] == phase['target']
                 fallback = child(item, 'EffetIfFalse')
                 while fallback['class'] == 'TGDDescriptorIfThenElse':
                     fallback = child(fallback, 'EffetIfTrue')
                 assert child(fallback, 'Group')['id'] == group
                 end = _property(fallback, 'Positions')['items'][-1]
-                assert targets[paths[end['object_id']].split('/')[-1]] == 'sevastopol_north'
+                fallback_target = 'bakhchysarai' if unit == 'usmc_3_8' else 'sevastopol_north'
+                assert targets[paths[end['object_id']].split('/')[-1]] == fallback_target
                 count += 1
             assert count == compiled['campaign']['turns'] - phase['from_turn'] + 1, (unit, count)
 

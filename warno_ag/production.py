@@ -281,6 +281,7 @@ def production_script_contract(graph, compiled, reachable):
                         expected = group["unit_exports"][group["battalions"].index(member)]
                         exports = {field(objects[i], "TypeUnit")["value"].rsplit("/", 1)[-1]
                                    for i in reachable if objects[i]["class"] == "TGDDescriptorCreateUnitOnPosition"
+                                   and any(p["property_name"] == "Group" for p in objects[i]["properties"])
                                    and field(objects[i], "Group")["object_id"] == handle}
                         require(exports == {expected}, "AI join must follow its own spawn")
             else:

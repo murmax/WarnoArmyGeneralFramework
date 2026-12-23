@@ -75,7 +75,7 @@ def scheduled_missions(group,order,side,members,compiled,*,add,prop,ref,boolean,
             properties=[prop(cls,'Blocking',boolean(False)),prop(cls,'Group',ref(group,'TGDVariableUnitGroup')),
                 prop(cls,'ExecuteOnlyOnIAActivated',boolean(False)),prop(cls,'OrderCancelable',boolean(True)),
                 prop(cls,'AttackEnemyInRadius',integer(attack_radius)),
-                prop(cls,'UseOnlyUnitInMissionToAttack',boolean(not mission_cooperates(compiled, side))),
+                prop(cls,'UseOnlyUnitInMissionToAttack',boolean(not mission_cooperates(compiled, side, () if defensive else members))),
                 prop(cls,'WaypointReachedRadius',integer(waypoint_radius)),
                 prop(cls,'Position' if defensive else 'Positions',ref(tags[target],'TGDTagPosition') if defensive
                      else listref([ref(tags[point],'TGDTagPosition') for point in remaining]))]

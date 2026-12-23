@@ -43,6 +43,19 @@ def aviation(package, game):
     ids = {path: i for i, path in graph['exports'].items()}
     objects = graph['objects']
     wings = {row['battalion'] for row in compiled['aviation']['wings']}
+    # Verify the exported script, not only the pre-export definition.
+    script, = (package/'candidate/Gen').rglob('GDScript.txn')
+    spawns = [values(o) for o in decode(script.read_bytes())[1]['objects']
+              if o['class'] == 'TGDDescriptorCreateUnitOnPosition']
+    free = []
+    for wing in compiled['aviation']['wings']:
+        spawn, = [s for s in spawns if s['TypeUnit']['value'] == '$/GFX/Pawn/' + wing['unit_export']]
+        grouped = ('Group' in spawn)
+        if wing.get('loss_budget') or not compiled['aviation'].get('free_wings'):
+            assert grouped, wing
+        elif 'withdraw_turn' not in wing or compiled['aviation'].get('withdrawal_version') == 2:
+            assert not grouped, wing
+            free.append(wing['battalion'])
     planes, batteries = {}, {}
     for unit in compiled['battalions']:
         key = unit['id']
@@ -80,7 +93,7 @@ def aviation(package, game):
                     weapons[key].append(name)
             assert weapons[key], key
     assert len(planes) == len(wings) == 8 and len(batteries) == 5
-    return dict(air_support=planes, configured_aa_radii=batteries, autoresolve_aa=weapons)
+    return dict(air_support=planes, free_wings=free, configured_aa_radii=batteries, autoresolve_aa=weapons)
 
 
 def dates(graph):

@@ -1295,7 +1295,11 @@ def authored_script_contract(raw, compiled):
     ordinary_creates = [item for item in creates
                         if _property(item, "TypeUnit")['value'].rsplit('/', 1)[-1]
                         not in production_by_export]
-    ordinary_groups = [_property(item, "Group")["object_id"] for item in ordinary_creates]
+    from .aviation import needs_wing_group
+    free_exports = {wing['unit_export'] for wing in air_wings
+                    if not needs_wing_group(compiled['aviation'], wing)}
+    ordinary_groups = [_property(item, "Group")["object_id"] for item in ordinary_creates
+                       if _property(item, "TypeUnit")["value"].rsplit("/", 1)[-1] not in free_exports]
     if len(ordinary_groups) != len(set(ordinary_groups)):
         raise ValueError("Independent runtime spawns share an AI group")
     production_groups = {}
@@ -1350,6 +1354,10 @@ def authored_script_contract(raw, compiled):
             raise ValueError('Air wing airport position mismatch')
         if _property(create, 'NbUnit')['value'] != 1:
             raise ValueError('Air wing must be created exactly once')
+        if wing['unit_export'] in free_exports:
+            if any(p['property_name'] == 'Group' for p in create['properties']):
+                raise ValueError('Free air wing unexpectedly assigned to a scripted group')
+            continue
         group = _property(create, 'Group')['object_id']
         damage = [item for item in loss_actions
                   if _property(item, 'Group')['object_id'] == group]
@@ -1475,7 +1483,8 @@ def authored_script_contract(raw, compiled):
                 if (_property(item,'Blocking')['value'] or _property(item,'ExecuteOnlyOnIAActivated')['value']
                         or not _property(item,'OrderCancelable')['value']):
                     raise ValueError('Refreshing AI needs cancelable, nonblocking missions')
-                if _property(item,'UseOnlyUnitInMissionToAttack')['value'] != (not mission_cooperates(compiled, side)):
+                attackers = group_members[group] if item['class']=='TGDDescriptorStrategicMoveAndAttack' else ()
+                if _property(item,'UseOnlyUnitInMissionToAttack')['value'] != (not mission_cooperates(compiled, side, attackers)):
                     raise ValueError('Refreshing AI cooperation differs')
                 if ai_mission_version>=5 and item['class']=='TGDDescriptorStrategicMoveAndAttack':
                     actual=tuple(graph['exports'].get(p['object_id']) for p in _property(item,'Positions')['items'])
@@ -2362,7 +2371,10 @@ def compile_authored_script(raw, compiled):
     # choice on the same side to the first event's branch state.
 
     imports = dict(graph["imports"])
-    wing_groups={w['battalion']:add('TGDVariableUnitGroup') for w in compiled.get('aviation',{}).get('wings',[])}
+    from .aviation import needs_wing_group
+    wing_groups = {w['battalion']: add('TGDVariableUnitGroup')
+                   for w in compiled.get('aviation', {}).get('wings', [])
+                   if needs_wing_group(compiled['aviation'], w)}
     runtime_paths = {"$/GFX/Pawn/" + row["unit_export"] for row in compiled["battalions"]}
     claimed_imports = {index for index, path in imports.items() if path in runtime_paths}
 
@@ -2385,13 +2397,14 @@ def compile_authored_script(raw, compiled):
     def runtime_spawn(effect, side, aircraft=False):
         path = "$/GFX/Pawn/" + effect["unit_export"]
         index = pawn_import(path)
-        group = wing_groups[effect['battalion']] if aircraft else add("TGDVariableUnitGroup")
+        group = wing_groups.get(effect['battalion']) if aircraft else add("TGDVariableUnitGroup")
         marker_id = next(row["id"] for row in compiled["map"]["runtime_positions"]
                          if row["guid"] == effect["position_guid"])
         camp = 284 if side == "nato" else 283
         create = add("TGDDescriptorCreateUnitOnPosition", [
             prop("TGDDescriptorCreateUnitOnPosition", "Camp", ref(camp, "TGDVariableCamp")),
-            prop("TGDDescriptorCreateUnitOnPosition", "Group", ref(group, "TGDVariableUnitGroup")),
+            *([prop("TGDDescriptorCreateUnitOnPosition", "Group", ref(group, "TGDVariableUnitGroup"))]
+              if group is not None else []),
             prop("TGDDescriptorCreateUnitOnPosition", "NbUnit", integer(1)),
             prop("TGDDescriptorCreateUnitOnPosition", "Position",
                  ref(runtime_tags[marker_id], "TGDTagPosition")),

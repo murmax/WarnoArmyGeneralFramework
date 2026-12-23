@@ -1,6 +1,8 @@
 """Choose stock strategic control or an explicit campaign exception."""
-def mission_cooperates(compiled, side):
+def mission_cooperates(compiled, side, attackers=()):
     policy = compiled['campaign'].get('ai_policy', {})
+    if set(attackers).intersection(policy.get('regimental_attacks', [])):
+        return False
     return policy.get('cooperate_by_side', {}).get(side, policy.get('cooperate', False))
 
 
@@ -46,6 +48,12 @@ def validate_attachments(policy, production):
         if (member in policy.get("phase_orders", {}) or member in policy.get("interceptions", {})
                 or member in policy.get("recapture_units", {}).get(side, [])):
             raise ValueError("An attached battalion follows the commander's orders")
-        for card, unit in ((src, member), (dst, leader)):
-            if card["member_ai"].get(unit, card["ai"])["type"] not in ("attack", "counterattack"):
-                raise ValueError("Only assault units can share an attack mission")
+        assault = ("attack", "counterattack")
+        if (dst["member_ai"].get(leader, dst["ai"])["type"] not in assault or
+                src["member_ai"].get(member, src["ai"])["type"] not in (*assault, "support")):
+            raise ValueError("Only combat units and their support can join an assault commander")
+    restricted = policy.get("regimental_attacks", [])
+    if (not isinstance(restricted, list) or any(not isinstance(m, str) or m not in links.values()
+                                                for m in restricted)
+            or len(set(restricted)) != len(restricted)):
+        raise ValueError("Regimental attacks need distinct attached group leaders")

@@ -32,7 +32,7 @@ ai_policy:
     pact: defender
   retain_route_progress: true
   require_win_until:
-    nato: 3
+    nato: 2
   aggressive_until:
     pact: 20
   defensive_radius_gru:
@@ -69,27 +69,18 @@ ai_policy:
     sov_91_1:
     - {from_turn: 10, type: counterattack, target: kacha_beach, route: [orlovka, kacha_beach], require_control: [sevastopol, belbek]}
     sov_520_1:
-    - {from_turn: 12, type: counterattack, target: kacha_beach, route: [kacha_screen, kacha_crossroads, kacha_beach], require_control: [sevastopol, belbek, bakhchysarai]}
+    - {from_turn: 12, type: counterattack, target: kacha_beach, route: [kacha_screen, landing_support, kacha_beach], require_control: [sevastopol, belbek, bakhchysarai]}
     sov_60_pvo:
     - {from_turn: 2, type: support, target: sevastopol_north}
     - {from_turn: 4, type: support, target: belbek}
+    sov_157_hq:
+    - {from_turn: 10, type: support, target: orlovka}
     sov_157_aa:
     - {from_turn: 9, type: support, target: inkerman}
     - {from_turn: 11, type: support, target: belbek}
-    - {from_turn: 13, type: support, target: orlovka}
-    sov_157_art1:
-    - {from_turn: 6, type: support, target: bakh_screen}
-    - {from_turn: 10, type: support, target: belbek}
-    - {from_turn: 12, type: support, target: orlovka}
-    sov_157_art2:
-    - {from_turn: 8, type: support, target: inkerman}
-    - {from_turn: 12, type: support, target: belbek}
+    - {from_turn: 13, type: support, target: kacha_screen}
     sov_157_rockets:
     - {from_turn: 9, type: support, target: bakhchysarai}
-    us_6_hq:
-    - {from_turn: 4, type: support, target: belbek}
-    us_8_hq:
-    - {from_turn: 6, type: support, target: sevastopol_east}
     usmc_supply:
     - {from_turn: 8, type: support, target: inkerman}
     us_2md_hq:
@@ -102,23 +93,6 @@ ai_policy:
     - {from_turn: 8, type: support, target: inkerman}
     us_2md_hq_hard_pact:
     - {from_turn: 8, type: support, target: orlovka}
-    usmc_artillery:
-    - from_turn: 5
-      type: support
-      target: belbek
-    usmc_artillery_2:
-    - from_turn: 7
-      type: support
-      target: inkerman
-    usmc_aa:
-    - {from_turn: 6, type: support, target: belbek_screen}
-    - {from_turn: 8, type: support, target: sevastopol_north}
-    usmc_aa_hard_pact:
-    - {from_turn: 6, type: support, target: belbek_screen}
-    - {from_turn: 8, type: support, target: sevastopol_north}
-    usmc_aa_hard_nato:
-    - {from_turn: 6, type: support, target: belbek_screen}
-    - {from_turn: 8, type: support, target: sevastopol_north}
     sov_882:
     - from_turn: 11
       type: counterattack
@@ -136,14 +110,24 @@ ai_policy:
       - sevastopol_north
     # Secure the eastern road before the Simferopol reinforcements arrive.
     usmc_3_8:
-    - {from_turn: 8, type: defend, target: bakhchysarai}
+    - {from_turn: 8, type: defend, target: bakhchysarai, require_control: [bakhchysarai]}
     usmc_recon:
     - {from_turn: 6, type: defend, target: bakhchysarai}
     usmc_reserve:
     - {from_turn: 8, type: attack, target: sevastopol}
     usmc_1_8:
     - {from_turn: 11, type: attack, target: sevastopol}
+  regimental_attacks: [usmc_reserve, usmc_1_8, usmc_3_8, sov_91_1, sov_520_1]
   attach_to:
+    us_6_hq: usmc_reserve
+    usmc_artillery: usmc_reserve
+    usmc_artillery_2: usmc_1_8
+    us_8_hq: usmc_1_8
+    usmc_aa: usmc_1_8
+    usmc_aa_hard_pact: usmc_1_8
+    usmc_aa_hard_nato: usmc_1_8
+    sov_157_art1: sov_91_1
+    sov_157_art2: sov_520_1
     sov_odessa_airassault_2: sov_odessa_airassault_1
     sov_91_2: sov_91_1
     sov_91_tank: sov_91_1
